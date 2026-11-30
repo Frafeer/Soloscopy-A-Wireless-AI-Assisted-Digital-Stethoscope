@@ -1,0 +1,21 @@
+# One-time setup per computer (from the repository root, venv active):
+#     pip install -e ml
+# After that, `import config` and `from data.preprocessing import ...` work in
+# every script, notebook and terminal, with no sys.path edits and no matter
+# which folder you run from. Edits to the code take effect immediately.
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "soloscopy-ml"
+version = "0.1.0"
+requires-python = ">=3.9"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+py-modules = ["config"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
