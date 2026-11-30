@@ -1,6 +1,5 @@
 from pathlib import Path
 import pandas as pd
-import librosa
 import soundfile as sf
 import sys
 
@@ -28,7 +27,6 @@ annotation_path = []
 has_annotation = []
 if path.exists():
     for folder in path.iterdir():
-        if folder.name.startswith("training") and not folder.name.endswith("b"):
             for csv_file in folder.glob("REFERENCE-SQI*"):
                 dfs.append(
                     pd.read_csv(
@@ -40,7 +38,7 @@ if path.exists():
             for file in folder.glob("*.wav"):
                 rec_id.append(file.name.removesuffix(".wav"))
                 sub_db.append(file.name[0])
-                wav_path.append(file.relative_to(rel_path))
+                wav_path.append(file.relative_to(rel_path).as_posix())
                 audio_file = sf.info(file)
                 sample_rate.append(audio_file.samplerate)
                 n_samples.append(audio_file.frames)
@@ -77,7 +75,7 @@ for i in range(df.shape[0]):
                 annot_path
                 / f'training-{df["recording_id"][i][0]}_StateAns'
                 / f'{df["recording_id"][i]}_StateAns.mat'
-            ).relative_to(rel_path)
+            ).relative_to(rel_path).as_posix()
         )
         has_annotation.append(1)
     else:
@@ -87,4 +85,6 @@ for i in range(df.shape[0]):
 df['annotation_path'] = annotation_path
 df['has_annotation'] = has_annotation
 
-df.to_csv('ml/outputs/master_table.csv', index=False)
+df["split"] = df["sub_db"].map(lambda d: "holdout" if d == "b" else "dev")
+
+df.to_csv(cfg.OUT_CSV_FILE, index=False)
