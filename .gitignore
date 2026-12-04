@@ -37,6 +37,8 @@ ml/outputs
 ml/artifacts/*
 !ml/artifacts/README.md
 !ml/artifacts/*.tflite
+!ml/artifacts/heart_adaboost/
+!ml/artifacts/heart_adaboost/**
 
 # ---------- Python ----------
 __pycache__/

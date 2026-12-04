@@ -18,6 +18,7 @@ Typical order (each line is one stage)::
          development databases (Colab then also scores the holdout database)
     5. python ml/src/run_train.py --stage holdout --run-name RUN --confirm-final
          the one and only test on database b
+         (AdaBoost only, as deployed:  --model adaboost --features-file features_124_auto.csv)
 
 Extra, any time after step 1 (never touches database b)::
 
@@ -112,7 +113,8 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser.add_argument("--model", choices=tp.FINAL_MODELS,
                         help="holdout: primary model (default: config final_model)")
     parser.add_argument("--features-file", help="feature table name (default: from config)")
-    parser.add_argument("--threshold", help="export-model: 'within_db', 'lodo_oof' or a number "
+    parser.add_argument("--threshold", help="export-model and holdout --model adaboost: "
+                                            "'within_db', 'lodo_oof' or a number "
                                             "(default: config DEPLOY threshold_source)")
     parser.add_argument("--include-holdout", action="store_true",
                         help="export-model: also train on the holdout database (needs the lock file)")
@@ -234,13 +236,53 @@ def stage_holdout(args: argparse.Namespace, run_name: str) -> int:
     model = args.model or cfg.TRAINING["final_model"]
     data = load_data(args)
     cnn_holdout = read_cnn(run_name, ["final"]) if model == "ensemble" else None
+    adaboost_threshold = None
+    if model == "adaboost":                  # same threshold rule as the deployed model
+        source = str(args.threshold or cfg.DEPLOY["threshold_source"])
+        try:
+            adaboost_threshold = resolve_threshold(source, data, run_folder(run_name))
+        except ValueError as exc:
+            print(f"Cannot continue: {exc}")
+            return 2
+        print(f"AdaBoost threshold {adaboost_threshold:.4f} (source: {source}, development data only)")
     with make_logger(cfg.MLFLOW, run_name, args.mlflow) as logger:
         out = tp.run_holdout_stage(data, cfg.TRAINING, run_folder(run_name), lock_file(),
-                                   model, cnn_holdout, logger)
+                                   model, cnn_holdout, logger,
+                                   adaboost_threshold=adaboost_threshold)
         logger.log_artifacts(run_folder(run_name))
     print(out["report"])
     print(f"\nResults in {run_folder(run_name)}; lock file {lock_file()}")
     return 0
+
+
+def resolve_threshold(source: str, data: tp.FeatureData, folder: Path) -> float:
+    """Turns a threshold choice into a number, using development data only.
+
+    Args:
+        source: ``"within_db"`` (random split inside the databases),
+            ``"lodo_oof"`` (the run's leave-one-database-out threshold) or a number.
+        data: The feature table.
+        folder: Run folder (for ``lodo_oof``).
+
+    Returns:
+        The threshold, in [0, 1].
+
+    Raises:
+        ValueError: If the choice is not understood or the number is outside [0, 1].
+    """
+    if source == "lodo_oof":
+        value = float(tp.read_json(folder / tp.ADABOOST_FINAL)["threshold"])
+    elif source == "within_db":
+        value = tp.threshold_from_within_database(data, cfg.TRAINING)
+    else:
+        try:
+            value = float(source)
+        except ValueError as exc:
+            raise ValueError(f"threshold must be 'within_db', 'lodo_oof' or a number, "
+                             f"not {source!r}") from exc
+    if not 0.0 <= value <= 1.0:
+        raise ValueError("the threshold must be between 0 and 1")
+    return value
 
 
 def stage_export_model(args: argparse.Namespace, run_name: str) -> int:
@@ -270,18 +312,10 @@ def stage_export_model(args: argparse.Namespace, run_name: str) -> int:
         return 2
     data = load_data(args)
     source = str(args.threshold or cfg.DEPLOY["threshold_source"])
-    if source == "lodo_oof":
-        threshold = float(tp.read_json(folder / tp.ADABOOST_FINAL)["threshold"])
-    elif source == "within_db":
-        threshold = tp.threshold_from_within_database(data, cfg.TRAINING)
-    else:
-        try:
-            threshold = float(source)
-        except ValueError:
-            print(f"--threshold must be 'within_db', 'lodo_oof' or a number, not {source!r}")
-            return 2
-    if not 0.0 <= threshold <= 1.0:
-        print("the threshold must be between 0 and 1")
+    try:
+        threshold = resolve_threshold(source, data, folder)
+    except ValueError as exc:
+        print(f"Cannot continue: {exc}")
         return 2
     groups = list(cfg.TRAINING["development_groups"]) + (
         [cfg.TRAINING["holdout_group"]] if args.include_holdout else [])
@@ -308,6 +342,9 @@ def stage_export_model(args: argparse.Namespace, run_name: str) -> int:
     loaded = load_bundle(bundle_dir)
     print(f"Bundle written to {bundle_dir}  ({len(model.to_dict()['stumps'])} stumps, "
           f"threshold {threshold:.3f}, trained on {per_db})")
+    from export.pickle_export import export_pickle
+    pkl = export_pickle(bundle_dir)
+    print(f"Pickle written to {pkl}")
     if args.golden_wav:
         golden = write_golden(loaded, args.golden_wav)
         print(f"Golden files in {golden}: {check_golden(load_bundle(bundle_dir))}")

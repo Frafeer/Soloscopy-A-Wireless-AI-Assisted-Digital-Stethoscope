@@ -4,6 +4,7 @@ Command line (from the repository root, venv active)::
 
     python ml/src/predict.py recording.wav
     python ml/src/predict.py recording.wav --bundle ml/artifacts/heart_adaboost
+    python ml/src/predict.py recording.wav --bundle ml/artifacts/heart_adaboost/heart_model.pkl
 
 From Python (a service, a notebook, a test)::
 
@@ -29,6 +30,7 @@ output must not be used for diagnosis.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import sys
 from dataclasses import asdict, dataclass
@@ -42,8 +44,10 @@ from data.features import NotEnoughCycles, extract_features
 from data.preprocessing import preprocess
 from data.segmentation_auto import segment_auto
 from export.model_bundle import Bundle, load_bundle
+from export.pickle_export import load_pickle
 
-__all__ = ["Prediction", "predict_signal", "predict_file", "write_golden", "check_golden"]
+__all__ = ["Prediction", "load_model", "predict_signal", "predict_file", "predict_wav_bytes",
+           "write_golden", "check_golden"]
 
 
 @dataclass
@@ -118,6 +122,51 @@ def predict_signal(audio: np.ndarray, sr: float, bundle: Bundle) -> Prediction:
         return unsure("score is too close to the decision threshold", score, len(cycles), bpm)
     return Prediction("abnormal" if score > threshold else "normal", score, threshold, "",
                       len(cycles), bpm, duration)
+
+
+def load_model(path: Union[str, Path]) -> Bundle:
+    """Loads a model from a bundle folder or from a ``.pkl`` file.
+
+    Args:
+        path: A bundle folder (JSON files) or ``heart_model.pkl``.
+
+    Returns:
+        The ``Bundle``.
+
+    Raises:
+        FileNotFoundError: If the path or a required file is missing.
+        ValueError: If the content is damaged or unsupported.
+    """
+    path = Path(path)
+    if path.is_dir():
+        return load_bundle(path)
+    if path.suffix.lower() in (".pkl", ".pickle"):
+        return load_pickle(path)
+    raise ValueError(f"{path} is neither a bundle folder nor a .pkl file")
+
+
+def predict_wav_bytes(data: bytes, bundle: Bundle) -> Prediction:
+    """Classifies a .wav file given as bytes (for a server or an upload).
+
+    Args:
+        data: The content of a .wav (or other libsndfile-readable) file.
+        bundle: A loaded bundle.
+
+    Returns:
+        A ``Prediction``.
+
+    Raises:
+        ValueError: If ``data`` is empty or cannot be read as audio.
+    """
+    if not data:
+        raise ValueError("empty audio data")
+    try:
+        audio, sr = sf.read(io.BytesIO(data))
+    except (RuntimeError, OSError, ValueError) as exc:
+        raise ValueError(f"cannot read the data as audio: {exc}") from exc
+    if audio.ndim > 1:
+        audio = audio[:, 0]
+    return predict_signal(audio, sr, bundle)
 
 
 def predict_file(path: Union[str, Path], bundle: Bundle) -> Prediction:
@@ -218,10 +267,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Classify a heart sound recording.")
     parser.add_argument("wav", help="path of a .wav file")
     parser.add_argument("--bundle", default=str(cfg.ML_DIR / "artifacts" / cfg.DEPLOY["bundle_name"]),
-                        help="bundle folder (default: ml/artifacts/<bundle_name>)")
+                        help="bundle folder or .pkl file (default: ml/artifacts/<bundle_name>)")
     args = parser.parse_args(argv)
     try:
-        result = predict_file(args.wav, load_bundle(args.bundle))
+        result = predict_file(args.wav, load_model(args.bundle))
     except (FileNotFoundError, ValueError) as exc:
         print(f"Cannot continue: {exc}")
         return 2
