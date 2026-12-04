@@ -993,7 +993,8 @@ def _holdout_report(primary: str, result: HoldoutResult, extra: pd.DataFrame,
 def run_holdout_stage(data: FeatureData, settings: Mapping[str, Any], run_dir: Union[str, Path],
                       lock_path: Union[str, Path], model: str,
                       cnn_holdout: Optional[pd.DataFrame] = None,
-                      logger: Optional[NullLogger] = None) -> dict[str, Any]:
+                      logger: Optional[NullLogger] = None,
+                      adaboost_threshold: Optional[float] = None) -> dict[str, Any]:
     """Final test on the holdout database, exactly once.
 
     Thresholds are READ from the files written by the earlier stages
@@ -1017,6 +1018,9 @@ def run_holdout_stage(data: FeatureData, settings: Mapping[str, Any], run_dir: U
         cnn_holdout: Recording-level CNN scores of the ``final`` fold (from
             ``load_cnn_scores``). Required when ``model == "ensemble"``.
         logger: Optional MLflow logger.
+        adaboost_threshold: Threshold for the AdaBoost model, fixed from
+            development data by the caller (for example the one the deployed
+            model uses). ``None``: read ``adaboost_final_threshold.json``.
 
     Returns:
         Dictionary with ``result`` (``HoldoutResult``), ``extra`` (all models'
@@ -1036,7 +1040,8 @@ def run_holdout_stage(data: FeatureData, settings: Mapping[str, Any], run_dir: U
     dev = tuple(settings["development_groups"])
     holdout = settings["holdout_group"]
 
-    thr_adaboost = float(read_json(run_dir / ADABOOST_FINAL)["threshold"])
+    thr_adaboost = (float(adaboost_threshold) if adaboost_threshold is not None
+                    else float(read_json(run_dir / ADABOOST_FINAL)["threshold"]))
     thresholds = {"adaboost_alone": thr_adaboost}
     if model == "ensemble":
         ens = read_json(run_dir / ENSEMBLE_FINAL)

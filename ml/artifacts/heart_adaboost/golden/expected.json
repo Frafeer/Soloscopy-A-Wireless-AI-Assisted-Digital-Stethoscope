@@ -1,0 +1,13 @@
+{
+  "file": "golden.wav",
+  "prediction": {
+    "label": "abnormal",
+    "score": 0.7806984424208445,
+    "threshold": 0.2705001722122746,
+    "reason": "",
+    "n_cycles": 20,
+    "heart_rate_bpm": 61.601642710472284,
+    "duration_s": 20.0
+  },
+  "score_tolerance": 1e-06
+}

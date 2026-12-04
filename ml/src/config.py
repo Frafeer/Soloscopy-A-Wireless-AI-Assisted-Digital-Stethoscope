@@ -135,7 +135,7 @@ TRAINING = {
     # --- NEW (Prompt 11): options against the "database shortcut" ----------
     # "none": every recording weighs the same in training (what you ran so far)
     # "equal_database": every database gets the same total weight in training
-    "adaboost_weighting": "none",
+    "adaboost_weighting": "equal_database",
     "train_exclude_groups": (),      # databases left out of AdaBoost training, e.g. ("e",)
     "within_db": {"n_folds": 5, "seed": 0},   # random split inside databases (Potes-style, leaky)
     "diagnose_exclude_group": "e",   # database dropped in variant 3 of the diagnose stage
