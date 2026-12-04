@@ -1,0 +1,71 @@
+Segmentation evaluation on 259 development recordings (per database: {'a': 60, 'c': 27, 'd': 52, 'e': 60, 'f': 60})
+Sound detection tolerance: 100 ms. Medians over recordings.
+
+[auto compared with hand]
+        coverage  accuracy  S1_f1  systole_f1  S2_f1  diastole_f1  s1_se  s1_ppv  s2_se  s2_ppv
+sub_db                                                                                         
+a          1.000     0.897  0.826       0.890  0.778        0.948  1.000   1.000  1.000   1.000
+c          0.999     0.839  0.811       0.833  0.708        0.917  1.000   1.000  0.950   0.958
+d          0.998     0.896  0.844       0.877  0.786        0.951  1.000   1.000  1.000   1.000
+e          0.999     0.877  0.816       0.873  0.743        0.935  1.000   1.000  1.000   1.000
+f          0.999     0.858  0.809       0.846  0.772        0.918  0.992   0.972  0.969   0.947
+ALL        0.999     0.878  0.820       0.869  0.761        0.933  1.000   1.000  1.000   1.000
+
+[springer compared with hand]
+        coverage  accuracy  S1_f1  systole_f1  S2_f1  diastole_f1  s1_se  s1_ppv  s2_se  s2_ppv
+sub_db                                                                                         
+a          1.000     1.000  1.000       1.000  1.000        1.000  1.000   1.000  1.000   1.000
+c          1.000     0.993  1.000       0.994  0.968        0.996  1.000   1.000  1.000   1.000
+d          1.000     1.000  1.000       1.000  1.000        1.000  1.000   1.000  1.000   1.000
+e          1.000     1.000  1.000       1.000  1.000        1.000  1.000   1.000  1.000   1.000
+f          1.000     1.000  1.000       1.000  1.000        1.000  1.000   1.000  1.000   1.000
+ALL        1.000     1.000  1.000       1.000  1.000        1.000  1.000   1.000  1.000   1.000
+
+[auto compared with springer]
+        coverage  accuracy  S1_f1  systole_f1  S2_f1  diastole_f1  s1_se  s1_ppv  s2_se  s2_ppv
+sub_db                                                                                         
+a          1.000     0.895  0.826       0.886  0.773        0.947  1.000   1.000  1.000   1.000
+c          0.999     0.835  0.806       0.833  0.690        0.909  0.989   1.000  0.955   0.957
+d          0.995     0.835  0.792       0.836  0.748        0.917  0.983   1.000  0.983   1.000
+e          0.999     0.877  0.815       0.873  0.743        0.937  1.000   1.000  1.000   1.000
+f          0.999     0.834  0.776       0.824  0.724        0.894  0.974   0.971  0.941   0.941
+ALL        0.999     0.860  0.806       0.855  0.743        0.921  1.000   1.000  0.975   1.000
+
+Auto segmenter, recording by recording (means, not medians; 'well segmented' = both S1 and S2 sensitivity >= 0.9):
+             n  mean_s1_se  mean_s2_se  share_well_segmented  share_no_cycles
+sub_db                                                                       
+a       60.000       0.928       0.912                 0.900            0.017
+c       27.000       0.801       0.724                 0.667            0.074
+d       52.000       0.919       0.923                 0.788            0.038
+e       60.000       0.927       0.903                 0.750            0.000
+f       60.000       0.927       0.897                 0.750            0.000
+ALL    259.000       0.912       0.889                 0.784            0.019
+
+Usable features (>= 2 complete cycles) per segmentation:
+hand       1.000
+springer   1.000
+auto       0.981
+
+Feature agreement, springer features vs hand features (Spearman: 1 = identical ranking; norm. diff: 0 = identical values)
+       median_spearman  median_norm_abs_diff  n_features_scored
+time             0.926                 0.000             36.000
+power            0.962                 0.000             36.000
+mfcc             0.981                 0.000             52.000
+all              0.964                 0.000            124.000
+
+Feature agreement, auto features vs hand features (Spearman: 1 = identical ranking; norm. diff: 0 = identical values)
+       median_spearman  median_norm_abs_diff  n_features_scored
+time             0.730                 0.268             36.000
+power            0.945                 0.072             36.000
+mfcc             0.939                 0.111             52.000
+all              0.913                 0.132            124.000
+
+Classification (5-fold random split, AdaBoost-abstain; optimistic, see docstring):
+                    n_scored   auc  mean_db_auc  hand_same_rows_auc
+hand->hand           259.000 0.839        0.813               0.839
+hand->springer       259.000 0.823        0.791               0.839
+hand->auto           254.000 0.692        0.626               0.835
+auto->auto           254.000 0.774        0.740               0.835
+springer->springer   259.000 0.831        0.805               0.839
+
+Read it: hand->auto vs hand->hand on the same rows is the cost of running the app without labels with a model trained on hand-label features; auto->auto is the cost after retraining on auto features. With few recordings the AUC differences are noise: use --per-db 100 or --all before concluding.
