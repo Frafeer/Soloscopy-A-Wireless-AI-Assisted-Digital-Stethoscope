@@ -26,7 +26,23 @@ Extra, any time after step 1 (never touches database b)::
          databases, with/without equal database weights; writes
          diagnose_report.txt
 
+Deployable model (for the app)::
+
+    python ml/src/run_train.py --stage adaboost --features-file features_124_auto.csv
+    python ml/src/run_train.py --stage export-model --run-name RUN \
+           --features-file features_124_auto.csv --golden-wav some.wav
+         trains on the development databases with the AUTO-segmented features and
+         writes ml/artifacts/<bundle_name>/ (model.json, bundle.json, golden/)
+         (--threshold within_db|lodo_oof|NUMBER chooses the decision threshold)
+
 Options:
+    --features-file NAME      use another feature table in the outputs folder
+                              (default: config TRAINING["features_file"])
+    --include-holdout         export-model only: also train on the holdout
+                              database (allowed only after the holdout test
+                              was done, i.e. the lock file exists)
+    --golden-wav FILE         export-model only: store this recording and its
+                              expected answer in the bundle
     --mlflow / --no-mlflow    switch MLflow tracking on or off for this run
                               (default: config.MLFLOW["enabled"])
     --quiet                   no per-fold progress lines
@@ -47,7 +63,7 @@ from evaluation.model_evaluator import HoldoutAlreadyUsed
 from pipeline import training_pipeline as tp
 from tracking.mlflow_logger import make_logger
 
-STAGES = ("adaboost", "diagnose", "cnn-plan", "ensemble", "holdout")
+STAGES = ("adaboost", "diagnose", "cnn-plan", "ensemble", "holdout", "export-model")
 
 
 def lock_file() -> Path:
@@ -95,14 +111,28 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
                         help="holdout: required; confirms you want to use up the one test")
     parser.add_argument("--model", choices=tp.FINAL_MODELS,
                         help="holdout: primary model (default: config final_model)")
+    parser.add_argument("--features-file", help="feature table name (default: from config)")
+    parser.add_argument("--threshold", help="export-model: 'within_db', 'lodo_oof' or a number "
+                                            "(default: config DEPLOY threshold_source)")
+    parser.add_argument("--include-holdout", action="store_true",
+                        help="export-model: also train on the holdout database (needs the lock file)")
+    parser.add_argument("--golden-wav", help="export-model: recording for the golden test files")
     parser.add_argument("--mlflow", dest="mlflow", action="store_true", default=None)
     parser.add_argument("--no-mlflow", dest="mlflow", action="store_false")
     parser.add_argument("--quiet", action="store_true")
     return parser.parse_args(argv)
 
 
-def load_data() -> tp.FeatureData:
-    """Loads the feature table named in the config.
+def features_name(args: argparse.Namespace) -> str:
+    """Name of the feature table in use (``--features-file`` or the config default)."""
+    return args.features_file or cfg.TRAINING["features_file"]
+
+
+def load_data(args: Optional[argparse.Namespace] = None) -> tp.FeatureData:
+    """Loads the feature table named in the config (or by ``--features-file``).
+
+    Args:
+        args: Parsed arguments (None: use the config default).
 
     Returns:
         The ``FeatureData`` for the configured databases.
@@ -110,20 +140,25 @@ def load_data() -> tp.FeatureData:
     from data.features import FEATURE_NAMES   # imported here: pulls in librosa
 
     t = cfg.TRAINING
+    name = features_name(args) if args is not None else t["features_file"]
     return tp.load_feature_table(
-        cfg.output_path(t["features_file"]), t["development_groups"], t["holdout_group"],
+        cfg.output_path(name), t["development_groups"], t["holdout_group"],
         feature_names=FEATURE_NAMES, exclude_unsure=bool(t["exclude_unsure"]))
 
 
 def stage_adaboost(args: argparse.Namespace, run_name: str) -> int:
     """Runs stage 1 (AdaBoost leave-one-database-out)."""
-    data = load_data()
+    data = load_data(args)
     print(f"{data.summary()['n_recordings']} recordings, {len(data.feature_names)} features, "
           f"run '{run_name}'")
     with make_logger(cfg.MLFLOW, run_name, args.mlflow) as logger:
         out = tp.run_adaboost_stage(data, cfg.TRAINING, run_folder(run_name), logger,
                                     verbose=not args.quiet)
         logger.log_artifacts(run_folder(run_name))
+    settings_path = run_folder(run_name) / "run_settings.json"
+    saved = tp.read_json(settings_path)
+    saved["features_file"] = features_name(args)
+    tp.write_json(settings_path, saved)
     print("\n" + out["report"])
     print(f"\nResults in {run_folder(run_name)}")
     print("Next: python ml/src/run_train.py --stage cnn-plan --run-name " + run_name)
@@ -132,7 +167,7 @@ def stage_adaboost(args: argparse.Namespace, run_name: str) -> int:
 
 def stage_diagnose(args: argparse.Namespace, run_name: str) -> int:
     """Runs the diagnosis (variants of the AdaBoost evaluation)."""
-    data = load_data()
+    data = load_data(args)
     with make_logger(cfg.MLFLOW, run_name, args.mlflow) as logger:
         out = tp.run_diagnose_stage(data, cfg.TRAINING, run_folder(run_name), logger,
                                     verbose=False)
@@ -197,7 +232,7 @@ def stage_holdout(args: argparse.Namespace, run_name: str) -> int:
               "run again with --confirm-final.")
         return 2
     model = args.model or cfg.TRAINING["final_model"]
-    data = load_data()
+    data = load_data(args)
     cnn_holdout = read_cnn(run_name, ["final"]) if model == "ensemble" else None
     with make_logger(cfg.MLFLOW, run_name, args.mlflow) as logger:
         out = tp.run_holdout_stage(data, cfg.TRAINING, run_folder(run_name), lock_file(),
@@ -205,6 +240,79 @@ def stage_holdout(args: argparse.Namespace, run_name: str) -> int:
         logger.log_artifacts(run_folder(run_name))
     print(out["report"])
     print(f"\nResults in {run_folder(run_name)}; lock file {lock_file()}")
+    return 0
+
+
+def stage_export_model(args: argparse.Namespace, run_name: str) -> int:
+    """Trains the deployable AdaBoost model and writes the bundle for the app.
+
+    The threshold comes from the run's AdaBoost stage (run it first with the
+    same ``--features-file``); the model is trained on the development databases
+    (plus the holdout database with ``--include-holdout``, allowed only after
+    the holdout test).
+    """
+    import numpy as np
+    from data.segmentation_auto import AUTO_SETTINGS
+    from export.model_bundle import load_bundle, save_bundle
+    from pipeline.build_auto_features import SEGMENTER_VERSION, auto_settings
+    from pipeline.build_features_table import MIN_CYCLES, PREPROCESS_VERSION
+    from predict import check_golden, write_golden
+
+    folder = run_folder(run_name)
+    saved = tp.read_json(folder / "run_settings.json")
+    if saved.get("features_file", cfg.TRAINING["features_file"]) != features_name(args):
+        print(f"Run '{run_name}' was made with {saved.get('features_file')}, but you chose "
+              f"{features_name(args)}. Use the same --features-file for both stages.")
+        return 2
+    if args.include_holdout and not lock_file().exists():
+        print("--include-holdout is allowed only after the holdout test (no lock file yet). "
+              "Do the holdout test first, or leave the flag out.")
+        return 2
+    data = load_data(args)
+    source = str(args.threshold or cfg.DEPLOY["threshold_source"])
+    if source == "lodo_oof":
+        threshold = float(tp.read_json(folder / tp.ADABOOST_FINAL)["threshold"])
+    elif source == "within_db":
+        threshold = tp.threshold_from_within_database(data, cfg.TRAINING)
+    else:
+        try:
+            threshold = float(source)
+        except ValueError:
+            print(f"--threshold must be 'within_db', 'lodo_oof' or a number, not {source!r}")
+            return 2
+    if not 0.0 <= threshold <= 1.0:
+        print("the threshold must be between 0 and 1")
+        return 2
+    groups = list(cfg.TRAINING["development_groups"]) + (
+        [cfg.TRAINING["holdout_group"]] if args.include_holdout else [])
+    rows = np.flatnonzero(np.isin(data.groups, groups))
+    model = tp._fit_adaboost(data, cfg.TRAINING, rows)
+    per_db = {g: int((data.groups[rows] == g).sum()) for g in groups}
+    lodo = tp.read_json(folder / "adaboost_lodo_pooled.json")
+    bundle_dir = cfg.ML_DIR / "artifacts" / cfg.DEPLOY["bundle_name"]
+    save_bundle(
+        bundle_dir, model, data.feature_names, threshold,
+        preprocessing={"target_sr": cfg.TARGET_SR, "bandpass_hz": list(cfg.BANDPASS_HZ),
+                       "normalization": cfg.NORMALIZATION, "version": PREPROCESS_VERSION},
+        segmentation={"method": SEGMENTER_VERSION, "settings": auto_settings()},
+        min_cycles=MIN_CYCLES, min_duration_s=float(cfg.DEPLOY["min_duration_s"]),
+        unsure_margin=float(cfg.DEPLOY["unsure_margin"]),
+        info={"trained_on_databases": per_db, "features_file": features_name(args),
+              "run": run_name, "adaboost_weighting": cfg.TRAINING.get("adaboost_weighting", "none"),
+              "n_estimators": cfg.TRAINING["adaboost"]["n_estimators"],
+              "threshold_source": source,
+              "lodo_pooled_oof_auc": lodo.get("roc_auc"),
+              "holdout_included": bool(args.include_holdout),
+              "warning": "research prototype; accuracy on an unseen recording device is close "
+                         "to chance in leave-one-database-out tests; not for diagnosis"})
+    loaded = load_bundle(bundle_dir)
+    print(f"Bundle written to {bundle_dir}  ({len(model.to_dict()['stumps'])} stumps, "
+          f"threshold {threshold:.3f}, trained on {per_db})")
+    if args.golden_wav:
+        golden = write_golden(loaded, args.golden_wav)
+        print(f"Golden files in {golden}: {check_golden(load_bundle(bundle_dir))}")
+    print("To give the bundle to the app team through git, allow it in .gitignore "
+          "(see the note in the instructions).")
     return 0
 
 
@@ -228,6 +336,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     try:
         if args.stage == "adaboost":
             return stage_adaboost(args, run_name)
+        if args.stage == "export-model":
+            return stage_export_model(args, run_name)
         if args.stage == "diagnose":
             return stage_diagnose(args, run_name)
         if args.stage == "cnn-plan":

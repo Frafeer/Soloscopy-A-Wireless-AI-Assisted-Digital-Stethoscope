@@ -135,7 +135,7 @@ TRAINING = {
     # --- NEW (Prompt 11): options against the "database shortcut" ----------
     # "none": every recording weighs the same in training (what you ran so far)
     # "equal_database": every database gets the same total weight in training
-    "adaboost_weighting": "equal_database",
+    "adaboost_weighting": "none",
     "train_exclude_groups": (),      # databases left out of AdaBoost training, e.g. ("e",)
     "within_db": {"n_folds": 5, "seed": 0},   # random split inside databases (Potes-style, leaky)
     "diagnose_exclude_group": "e",   # database dropped in variant 3 of the diagnose stage
@@ -195,4 +195,18 @@ SEGMENTATION = {
     "seed": 0,
     "eval_name": "segmentation_eval",    # results folder inside the dataset's outputs folder
     "auto": {},                # overrides of data.segmentation_auto.AUTO_SETTINGS, e.g. {"edge_fraction": 0.3}
+}
+
+
+# ------------------------------------------------------------------- deploy
+# The deployable model and its quality rules (export/model_bundle.py, predict.py).
+# PASTE THIS BLOCK AT THE VERY END of config.py, as its own block.
+DEPLOY = {
+    "bundle_name": "heart_adaboost",   # folder inside ml/artifacts/
+    "min_duration_s": 5.0,             # shorter recordings are called "unsure" (Challenge minimum is ~5 s)
+    "unsure_margin": 0.0,              # scores within this of the threshold are "unsure" (0 = off)
+    # Where the decision threshold comes from:
+    #   "within_db": best (Se+Sp)/2 in a random split inside the databases (sensible operating point)
+    #   "lodo_oof":  best on the leave-one-database-out scores (shortcut-driven; can be useless)
+    "threshold_source": "within_db",
 }

@@ -851,6 +851,27 @@ def run_within_database_cv(data: FeatureData, settings: Mapping[str, Any]
                          "y": data.y[dev], "score": score, "fold": fold_of})
 
 
+def threshold_from_within_database(data: FeatureData, settings: Mapping[str, Any]) -> float:
+    """Decision threshold from the within-database split (Potes-style, leaky).
+
+    Leave-one-database-out scores are shortcut-driven and can give a threshold
+    that calls (almost) everything one class. The within-database out-of-fold
+    scores give a sensible operating point (about equal sensitivity and
+    specificity inside the training databases), which is what a prototype needs.
+    It says nothing about a new device.
+
+    Args:
+        data: The feature table.
+        settings: ``config.TRAINING``.
+
+    Returns:
+        The threshold maximizing (Se + Sp) / 2 on the pooled out-of-fold scores,
+        databases weighted equally if ``balance_groups`` is set.
+    """
+    oof = run_within_database_cv(data, settings)
+    return float(threshold_from_oof(oof, bool(settings["balance_groups"])))
+
+
 def _per_database_metrics(oof: pd.DataFrame, threshold: float) -> pd.DataFrame:
     """MAcc and ROC-AUC of every database in an OOF table at one threshold."""
     rows = {}
