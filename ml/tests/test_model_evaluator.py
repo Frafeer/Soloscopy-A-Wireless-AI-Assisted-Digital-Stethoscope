@@ -37,6 +37,7 @@ def make_labels(seed: int = 0):
 
 
 def noisy_scores(y: np.ndarray, seed: int = 1, quality: float = 1.5) -> np.ndarray:
+    """Helper: noisy scores."""
     rng = np.random.default_rng(seed)
     return 1 / (1 + np.exp(-(quality * (y - 0.4) * 2 + rng.normal(0, 1, len(y)))))
 
@@ -45,15 +46,18 @@ class Recorder:
     """A fit_predict that returns fixed scores and remembers what it was given."""
 
     def __init__(self, groups: np.ndarray, scores: np.ndarray) -> None:
+        """Helper: init."""
         self.groups, self.scores, self.calls = groups, scores, []
 
     def __call__(self, train_index: np.ndarray, test_index: np.ndarray) -> np.ndarray:
+        """Helper: call."""
         self.calls.append((frozenset(self.groups[train_index]), frozenset(self.groups[test_index])))
         return self.scores[test_index]
 
 
 # ------------------------------------------------------------------ metrics
 def test_metrics_match_scikit_learn():
+    """Checks that metrics match scikit learn."""
     rng = np.random.default_rng(0)
     y = rng.integers(0, 2, 400)
     s = rng.random(400) * 0.5 + 0.3 * y
@@ -70,12 +74,14 @@ def test_metrics_match_scikit_learn():
 
 
 def test_single_class_gives_nan_for_what_needs_both_classes():
+    """Checks that single class gives nan for what needs both classes."""
     m = compute_metrics([1, 1, 1], [1, 0, 1], [0.9, 0.2, 0.8])
     assert m["se"] == pytest.approx(2 / 3) and np.isnan(m["sp"]) and np.isnan(m["macc"])
     assert np.isnan(m["roc_auc"]) and m["accuracy"] == pytest.approx(2 / 3)
 
 
 def test_always_normal_baseline_numbers():
+    """Checks that always normal baseline numbers."""
     y = np.array([0] * 80 + [1] * 20)
     b = always_normal_metrics(y)
     assert (b["se"], b["sp"], b["macc"], b["roc_auc"]) == (0.0, 1.0, 0.5, 0.5)
@@ -84,6 +90,7 @@ def test_always_normal_baseline_numbers():
 
 # --------------------------------------------------------------- thresholds
 def brute_threshold(y, s, w=None):
+    """Helper: brute threshold."""
     w = np.ones(len(y)) if w is None else w
     unique = np.unique(s)
     cuts = np.concatenate([[-np.inf], (unique[:-1] + unique[1:]) / 2, [np.inf]])
@@ -100,6 +107,7 @@ def brute_threshold(y, s, w=None):
 
 @pytest.mark.parametrize("seed", [0, 1, 2])
 def test_threshold_search_equals_brute_force(seed):
+    """Checks that threshold search equals brute force."""
     y, _, _ = make_labels(seed)
     s = noisy_scores(y, seed)
     assert threshold_from_scores(y, s) == pytest.approx(brute_threshold(y, s))
@@ -108,6 +116,7 @@ def test_threshold_search_equals_brute_force(seed):
 
 
 def test_threshold_with_integer_weights_equals_duplicated_rows():
+    """Checks that threshold with integer weights equals duplicated rows."""
     y, _, _ = make_labels(3)
     s = noisy_scores(y, 3)
     w = np.random.default_rng(3).integers(1, 4, len(y))
@@ -116,6 +125,7 @@ def test_threshold_with_integer_weights_equals_duplicated_rows():
 
 
 def test_threshold_rejects_bad_input():
+    """Checks that threshold rejects bad input."""
     with pytest.raises(ValueError):
         threshold_from_scores([0, 0, 0], [0.1, 0.2, 0.3])
     with pytest.raises(ValueError):
@@ -124,6 +134,7 @@ def test_threshold_rejects_bad_input():
 
 # --------------------------------------------------------------------- LODO
 def test_lodo_numbers_match_manual_computation_and_summary_statistics():
+    """Checks that lodo numbers match manual computation and summary statistics."""
     y, g, ids = make_labels(0)
     scores = noisy_scores(y)
     result = lodo_evaluate(Recorder(g, scores), y, g, ids, verbose=False)
@@ -147,6 +158,7 @@ def test_lodo_numbers_match_manual_computation_and_summary_statistics():
 
 
 def test_lodo_never_trains_on_the_held_out_database_or_touches_the_holdout():
+    """Checks that lodo never trains on the held out database or touches the holdout."""
     y, g, ids = make_labels(0)
     rec = Recorder(g, noisy_scores(y))
     lodo_evaluate(rec, y, g, ids, verbose=False)
@@ -158,6 +170,7 @@ def test_lodo_never_trains_on_the_held_out_database_or_touches_the_holdout():
 
 
 def test_out_of_fold_table_covers_every_development_recording_exactly_once():
+    """Checks that out of fold table covers every development recording exactly once."""
     y, g, ids = make_labels(0)
     result = lodo_evaluate(Recorder(g, noisy_scores(y)), y, g, ids, verbose=False)
     dev = np.isin(g, DEVELOPMENT_GROUPS)
@@ -168,6 +181,7 @@ def test_out_of_fold_table_covers_every_development_recording_exactly_once():
 
 
 def test_small_folds_are_flagged_and_excluded_from_mean_reliable():
+    """Checks that small folds are flagged and excluded from mean reliable."""
     y, g, ids = make_labels(0)
     result = lodo_evaluate(Recorder(g, noisy_scores(y)), y, g, ids, verbose=False, min_class_count=10)
     flagged = result.per_fold[result.per_fold["note"] != ""].index
@@ -177,6 +191,7 @@ def test_small_folds_are_flagged_and_excluded_from_mean_reliable():
 
 
 def test_single_class_database_does_not_crash_and_mean_ignores_nan():
+    """Checks that single class database does not crash and mean ignores nan."""
     y, g, ids = make_labels(0)
     y = y.copy()
     y[g == "c"] = 1                                      # database c: only abnormal
@@ -189,6 +204,7 @@ def test_single_class_database_does_not_crash_and_mean_ignores_nan():
 
 
 def test_nested_threshold_uses_only_training_databases():
+    """Checks that nested threshold uses only training databases."""
     y, g, ids = make_labels(0)
     rec = Recorder(g, noisy_scores(y))
     result = lodo_evaluate(rec, y, g, ids, threshold="inner_lodo", verbose=False)
@@ -204,6 +220,7 @@ def test_nested_threshold_uses_only_training_databases():
 
 
 def test_nested_threshold_equals_tuning_on_the_other_databases_scores():
+    """Checks that nested threshold equals tuning on the other databases scores."""
     y, g, ids = make_labels(0)
     scores = noisy_scores(y)
     result = lodo_evaluate(Recorder(g, scores), y, g, ids, threshold="inner_lodo", verbose=False)
@@ -215,6 +232,7 @@ def test_nested_threshold_equals_tuning_on_the_other_databases_scores():
 
 
 def test_lodo_rejects_bad_inputs():
+    """Checks that lodo rejects bad inputs."""
     y, g, ids = make_labels(0)
     rec = Recorder(g, noisy_scores(y))
     with pytest.raises(ValueError):
@@ -233,6 +251,7 @@ def test_lodo_rejects_bad_inputs():
 
 # ------------------------------------------------------------------ holdout
 def test_holdout_trains_on_development_only_and_applies_the_given_threshold(tmp_path):
+    """Checks that holdout trains on development only and applies the given threshold."""
     y, g, ids = make_labels(0)
     scores = noisy_scores(y)
     rec = Recorder(g, scores)
@@ -249,6 +268,7 @@ def test_holdout_trains_on_development_only_and_applies_the_given_threshold(tmp_
 
 
 def test_holdout_can_only_be_evaluated_once(tmp_path):
+    """Checks that holdout can only be evaluated once."""
     y, g, ids = make_labels(0)
     rec = Recorder(g, noisy_scores(y))
     lock = tmp_path / "outputs" / "holdout_used.json"
@@ -263,6 +283,7 @@ def test_holdout_can_only_be_evaluated_once(tmp_path):
 
 
 def test_holdout_input_checks(tmp_path):
+    """Checks that holdout input checks."""
     y, g, ids = make_labels(0)
     rec = Recorder(g, noisy_scores(y))
     with pytest.raises(ValueError):
@@ -291,6 +312,7 @@ def shortcut_data(seed: int = 0):
 
 
 def test_random_split_is_optimistic_compared_with_leave_one_database_out():
+    """Checks that random split is optimistic compared with leave one database out."""
     X, y, g = shortcut_data(0)
     fit_predict = make_sklearn_fit_predict(lambda: AdaBoostAbstain(n_estimators=30), X, y)
     lodo = lodo_evaluate(fit_predict, y, g, verbose=False)
@@ -300,6 +322,7 @@ def test_random_split_is_optimistic_compared_with_leave_one_database_out():
 
 
 def test_sklearn_wrapper_and_pipeline_into_the_ensemble():
+    """Checks that sklearn wrapper and pipeline into the ensemble."""
     X, y, g = shortcut_data(1)
     ids = np.array([f"r{i}" for i in range(len(y))])
     first = lodo_evaluate(make_sklearn_fit_predict(lambda: AdaBoostAbstain(n_estimators=20), X, y),

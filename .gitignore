@@ -11,6 +11,7 @@
 /ml/datasets/
 *.npy
 *.npz
+*.zip
 *.wav
 *.flac
 *.mp3

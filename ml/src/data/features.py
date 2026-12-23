@@ -85,11 +85,20 @@ class NotEnoughCycles(ValueError):
 
 
 def get_feature_names(groups=("time", "power", "mfcc")):
+    """Names of the features in the chosen groups, in output order.
+
+    Args:
+        groups: Any of ``"time"``, ``"power"``, ``"mfcc"``.
+
+    Returns:
+        List of feature names.
+    """
     return [n for g in groups for n in GROUPS[g]]
 
 
 # ------------------------------------------------------------ time domain
 def _ratio(a, b):
+    """Returns ``a / b``, or NaN when ``b`` is zero, so a missing ratio abstains instead of crashing."""
     return a / b if b else np.nan
 
 
@@ -131,6 +140,19 @@ def _mean_sd(values):
 
 
 def _time_features(signal, cycles, sr):
+    """Time-domain features of a recording.
+
+    For every per-cycle parameter (intervals, ratios, amplitude ratios, skewness, kurtosis)
+    the mean and the standard deviation over the cycles are returned.
+
+    Args:
+        signal: Preprocessed signal.
+        cycles: Complete cardiac cycles.
+        sr: Sampling rate in Hz.
+
+    Returns:
+        Dictionary ``m_<parameter>`` / ``sd_<parameter>`` -> value.
+    """
     per_cycle = [_time_params(signal, c, sr) for c in cycles]
     feats = {}
     for p in _TIME_PARAMS:
@@ -182,6 +204,21 @@ def _mean_over_cycles(rows):
 
 
 def _spectral_features(signal, cycles, sr, power=True, mfcc=True):
+    """Frequency-domain features, one set per heart-sound state.
+
+    For each state (S1, systole, S2, diastole) and each cycle the band powers and the MFCCs
+    are computed, then averaged over the cycles.
+
+    Args:
+        signal: Preprocessed signal.
+        cycles: Complete cardiac cycles.
+        sr: Sampling rate in Hz.
+        power: Compute the 9 band powers per state.
+        mfcc: Compute the 13 MFCCs per state.
+
+    Returns:
+        Dictionary ``Pow_<state>_<low>_<high>`` and ``MFCC_<state>_c<k>`` -> value.
+    """
     feats = {}
     for s in STATES:
         segments = [signal[c.state_bounds[s][0]:c.state_bounds[s][1]] for c in cycles]

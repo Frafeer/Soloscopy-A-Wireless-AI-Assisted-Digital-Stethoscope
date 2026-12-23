@@ -80,6 +80,12 @@ class SkipRecording(Exception):
     """
 
     def __init__(self, reason: str, detail: str = "") -> None:
+        """Builds the error message ``"<reason>: <detail>"``.
+
+        Args:
+            reason: Short cause, for example ``no_cycles``.
+            detail: Free text with more information.
+        """
         super().__init__(f"{reason}: {detail}")
         self.reason = reason
         self.detail = detail

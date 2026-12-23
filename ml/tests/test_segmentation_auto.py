@@ -36,7 +36,9 @@ def heart(hr=75, seconds=20, noise=0.05, sys_s=0.30, jitter=0.02, seed=0, lead=0
 
 
 class TestEnvelopeAndTiming:
+    """Tests for envelope and timing."""
     def test_envelope_scaling_and_silence(self):
+        """Checks that envelope scaling and silence."""
         x, _ = heart()
         env = shannon_envelope(x, SR)
         assert env.shape == x.shape and env.min() >= 0
@@ -44,6 +46,7 @@ class TestEnvelopeAndTiming:
         assert not shannon_envelope(np.zeros(500), SR).any()
 
     def test_envelope_rejects_bad_input(self):
+        """Checks that envelope rejects bad input."""
         with pytest.raises(ValueError):
             shannon_envelope(np.zeros((3, 3)), SR)
         with pytest.raises(ValueError):
@@ -51,6 +54,7 @@ class TestEnvelopeAndTiming:
 
     @pytest.mark.parametrize("hr", [50, 70, 90])
     def test_timing_matches_truth(self, hr):
+        """Checks that timing matches truth."""
         x, _ = heart(hr=hr, jitter=0.0)
         rr, sys_s, strength = estimate_timing(shannon_envelope(x, SR), SR)
         assert rr == pytest.approx(60 / hr, abs=0.02)
@@ -58,6 +62,7 @@ class TestEnvelopeAndTiming:
         assert strength > 0.3
 
     def test_noise_and_short_signals_have_no_timing(self):
+        """Checks that noise and short signals have no timing."""
         rng = np.random.default_rng(0)
         assert estimate_timing(shannon_envelope(rng.normal(size=20000), SR), SR) is None
         assert estimate_timing(shannon_envelope(rng.normal(size=500), SR), SR) is None
@@ -65,8 +70,10 @@ class TestEnvelopeAndTiming:
 
 
 class TestSegmentAuto:
+    """Tests for segment auto."""
     @pytest.mark.parametrize("hr", [55, 75, 100])
     def test_finds_the_cycles(self, hr):
+        """Checks that finds the cycles."""
         x, truth = heart(hr=hr)
         cycles = segment_auto(x, SR)
         starts = np.array([c.s1_start for c in cycles])
@@ -77,6 +84,7 @@ class TestSegmentAuto:
         assert found2 >= len(truth) - 2
 
     def test_cycles_are_valid_and_ordered(self):
+        """Checks that cycles are valid and ordered."""
         x, _ = heart(hr=80)
         cycles = segment_auto(x, SR)
         assert cycles
@@ -87,12 +95,14 @@ class TestSegmentAuto:
             assert b.s1_start > a.s1_start
 
     def test_noise_silence_and_short_give_no_cycles(self):
+        """Checks that noise silence and short give no cycles."""
         rng = np.random.default_rng(1)
         assert segment_auto(rng.normal(size=20000), SR) == []
         assert segment_auto(np.zeros(20000), SR) == []
         assert segment_auto(heart(seconds=1.5)[0], SR) == []
 
     def test_robust_to_noise_and_missing_beats(self):
+        """Checks that robust to noise and missing beats."""
         x, truth = heart(hr=70, noise=0.25)
         assert len(segment_auto(x, SR)) >= 0.7 * len(truth)
         y, truth = heart(hr=70)
@@ -102,11 +112,13 @@ class TestSegmentAuto:
         assert len(truth) - 4 <= len(cycles) <= len(truth) - 1
 
     def test_feeds_extract_features(self):
+        """Checks that feeds extract features."""
         x, _ = heart(hr=75)
         feats = extract_features(x, segment_auto(x, SR), sr=SR)
         assert list(feats.index) == FEATURE_NAMES and feats.notna().mean() > 0.9
 
     def test_settings_validation_and_override(self):
+        """Checks that settings validation and override."""
         with pytest.raises(KeyError):
             segment_auto(heart()[0], SR, {"nonsense": 1})
         x, _ = heart(hr=75)
@@ -114,12 +126,15 @@ class TestSegmentAuto:
         assert AUTO_SETTINGS["max_cycle_s"] == 2.5                     # defaults not mutated
 
     def test_deterministic(self):
+        """Checks that deterministic."""
         x, _ = heart()
         assert segment_auto(x, SR) == segment_auto(x.copy(), SR)
 
 
 class TestConversions:
+    """Tests for conversions."""
     def test_frame_labels_and_segments_roundtrip(self):
+        """Checks that frame labels and segments roundtrip."""
         cy = [Cycle(100, 230, 530, 640, 900)]
         lab = cycles_to_frame_labels(cy, 1000)
         assert (lab[:100] == 0).all() and (lab[100:230] == 1).all() and (lab[230:530] == 2).all()
@@ -129,12 +144,15 @@ class TestConversions:
         assert segs[0].start == pytest.approx(0.1) and segs[-1].end == pytest.approx(0.9)
 
     def test_clipping(self):
+        """Checks that clipping."""
         lab = cycles_to_frame_labels([Cycle(-5, 10, 20, 30, 5000)], 100)
         assert lab.shape == (100,) and lab[0] == 1 and lab[-1] == 4
 
 
 class TestMetrics:
+    """Tests for metrics."""
     def test_identical_segmentations_score_one(self):
+        """Checks that identical segmentations score one."""
         cy = [Cycle(100, 230, 530, 640, 900), Cycle(900, 1030, 1330, 1440, 1700)]
         out = compare_cycles(cy, cy, 2000, 1000)
         for k in ("accuracy", "coverage", "S1_f1", "systole_f1", "S2_f1", "diastole_f1",
@@ -142,6 +160,7 @@ class TestMetrics:
             assert out[k] == pytest.approx(1.0), k
 
     def test_shift_and_missing(self):
+        """Checks that shift and missing."""
         ref = [Cycle(100, 230, 530, 640, 900), Cycle(900, 1030, 1330, 1440, 1700)]
         est = [Cycle(150, 280, 580, 690, 900)]                       # first cycle, 50 ms late
         out = compare_cycles(ref, est, 2000, 1000, tol_s=0.1)
@@ -150,6 +169,7 @@ class TestMetrics:
         assert compare_cycles(ref, est, 2000, 1000, tol_s=0.04)["s1_se"] == 0.0
 
     def test_frame_scores_values(self):
+        """Checks that frame scores values."""
         ref = np.array([1, 1, 2, 2, 0])
         est = np.array([1, 2, 2, 2, 1])
         out = frame_scores(ref, est)
@@ -161,6 +181,7 @@ class TestMetrics:
             frame_scores(ref, est[:3])
 
     def test_sound_detection_one_to_one(self):
+        """Checks that sound detection one to one."""
         ref = [Cycle(100, 150, 300, 350, 600)]
         est = [Cycle(100, 150, 300, 350, 600), Cycle(105, 150, 300, 350, 600)]   # a duplicate
         out = sound_detection(ref, est, 50)
@@ -168,6 +189,7 @@ class TestMetrics:
         assert np.isnan(sound_detection([], est, 50)["s1_se"])
 
     def test_feature_agreement(self):
+        """Checks that feature agreement."""
         rng = np.random.default_rng(0)
         idx = [f"r{i}" for i in range(60)]
         ref = pd.DataFrame(rng.normal(size=(60, 4)), index=idx, columns=list("abcd"))
@@ -184,7 +206,9 @@ class TestMetrics:
 
 
 class TestRunnerPureParts:
+    """Tests for runner pure parts."""
     def _frames(self, n=80):
+        """Helper: frames."""
         rng = np.random.default_rng(0)
         y = np.tile([0, 1], n // 2)
         g = np.repeat(["a", "c", "d", "e"], n // 4)
@@ -197,6 +221,7 @@ class TestRunnerPureParts:
         return frames, y, g
 
     def test_classification_degradation(self):
+        """Checks that classification degradation."""
         frames, y, g = self._frames()
         out = rse.classification_degradation(frames, y, g, {"n_estimators": 10})
         assert list(out.index) == ["hand->hand", "hand->springer", "hand->auto", "auto->auto",
@@ -207,6 +232,7 @@ class TestRunnerPureParts:
         assert out.loc["hand->auto", "hand_same_rows_auc"] > 0.8
 
     def test_detection_share(self):
+        """Checks that detection share."""
         t = pd.DataFrame({"recording_id": list("wxyz"), "sub_db": ["a", "a", "c", "c"],
                           "auto_vs_hand.s1_se": [1, 0.5, 1, np.nan],
                           "auto_vs_hand.s2_se": [1, 0.5, 0.95, np.nan],
@@ -216,6 +242,7 @@ class TestRunnerPureParts:
         assert out.loc["c", "share_no_cycles"] == 0.5 and out.loc["ALL", "n"] == 4
 
     def test_select_recordings_is_development_only_and_reproducible(self):
+        """Checks that select recordings is development only and reproducible."""
         feats = pd.DataFrame({"recording_id": [f"{d}{i}" for d in "acb" for i in range(30)],
                               "sub_db": np.repeat(list("acb"), 30),
                               "label": np.tile([0, 1], 45)})
@@ -227,7 +254,9 @@ class TestRunnerPureParts:
 
 
 class TestOverlap:
+    """Tests for overlap."""
     def test_fast_rhythm_with_wide_sounds_keeps_cycles(self):
+        """Checks that fast rhythm with wide sounds keeps cycles."""
         x, truth = heart(hr=115, sys_s=0.22)                    # S1 and S2 nearly touch
         cycles = segment_auto(x, SR, {"edge_fraction": 0.03})
         assert len(cycles) >= 0.8 * len(truth)
@@ -235,6 +264,7 @@ class TestOverlap:
             assert c.s1_start < c.systole_start < c.s2_start < c.diastole_start < c.end
 
     def test_resolve_overlap(self):
+        """Checks that resolve overlap."""
         from data.segmentation_auto import _resolve_overlap
         env = np.array([0, 1, 3, 1, 0.2, 1, 3, 1, 0], dtype=float)
         assert _resolve_overlap(env, 2, 6, 3, 5) == (3, 5)        # no overlap: unchanged

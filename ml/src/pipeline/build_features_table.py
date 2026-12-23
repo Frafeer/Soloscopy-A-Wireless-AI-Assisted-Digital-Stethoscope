@@ -58,6 +58,12 @@ class RecordingFailure(Exception):
     """
 
     def __init__(self, reason: str, detail: str = "") -> None:
+        """Builds the message ``"<reason>: <detail>"``.
+
+        Args:
+            reason: Short cause, for example ``no_complete_cycles``.
+            detail: Free text with more information.
+        """
         super().__init__(f"{reason}: {detail}")
         self.reason = reason
         self.detail = detail
@@ -333,6 +339,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     interrupted = False
 
     def flush() -> None:
+        """Appends the rows collected so far to the result and failure CSV files and empties the buffers."""
         append_rows(features_path, ok_rows, feature_columns)
         append_rows(failures_path, fail_rows, fail_columns)
         ok_rows.clear()

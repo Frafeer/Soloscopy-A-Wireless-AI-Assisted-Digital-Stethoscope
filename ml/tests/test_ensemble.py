@@ -29,6 +29,7 @@ def random_scores(n: int = 200, seed: int = 0, quality: float = 1.0):
 
 # -------------------------------------------------------------- aggregation
 def test_aggregation_methods_on_hand_computed_values():
+    """Checks that aggregation methods on hand computed values."""
     ids = ["r1", "r1", "r1", "r2", "r2", "r3"]
     s = [0.1, 0.2, 0.9, 0.4, 0.6, 0.7]
     assert aggregate_cycle_scores(s, ids, "mean").to_dict() == pytest.approx(
@@ -44,6 +45,7 @@ def test_aggregation_methods_on_hand_computed_values():
 
 
 def test_aggregation_keeps_first_appearance_order_and_validates_input():
+    """Checks that aggregation keeps first appearance order and validates input."""
     out = aggregate_cycle_scores([0.1, 0.2, 0.3], ["z", "a", "z"])
     assert list(out.index) == ["z", "a"]
     with pytest.raises(ValueError):
@@ -56,6 +58,7 @@ def test_aggregation_keeps_first_appearance_order_and_validates_input():
 
 # ------------------------------------------------------------------ metrics
 def test_se_sp_macc_matches_scikit_learn_and_handles_weights():
+    """Checks that se sp macc matches scikit learn and handles weights."""
     rng = np.random.default_rng(1)
     y = rng.integers(0, 2, 300)
     p = np.where(rng.random(300) < 0.8, y, 1 - y)
@@ -87,6 +90,7 @@ def brute_force(a, c, y, grid, w=None):
 
 @pytest.mark.parametrize("seed", [0, 1, 2])
 def test_exhaustive_search_equals_brute_force(seed):
+    """Checks that exhaustive search equals brute force."""
     a, c, y = random_scores(n=120, seed=seed, quality=0.8)
     grid = np.append(np.linspace(0, 1, 21), np.inf)
     result = tune_thresholds(a, c, y, grid=grid)
@@ -100,6 +104,7 @@ def test_exhaustive_search_equals_brute_force(seed):
 
 
 def test_weighted_search_equals_brute_force_and_duplication():
+    """Checks that weighted search equals brute force and duplication."""
     a, c, y = random_scores(n=100, seed=4, quality=0.8)
     w = np.random.default_rng(4).integers(1, 4, 100)
     grid = np.append(np.linspace(0, 1, 21), np.inf)
@@ -113,6 +118,7 @@ def test_weighted_search_equals_brute_force_and_duplication():
 
 
 def test_perfect_scores_reach_macc_one_with_highest_sensitivity_tie_break():
+    """Checks that perfect scores reach macc one with highest sensitivity tie break."""
     y = np.array([0] * 20 + [1] * 20)
     a = np.where(y == 1, 0.9, 0.1)
     c = np.where(y == 1, 0.8, 0.2)
@@ -123,6 +129,7 @@ def test_perfect_scores_reach_macc_one_with_highest_sensitivity_tie_break():
 
 
 def test_uninformative_second_model_is_switched_off():
+    """Checks that uninformative second model is switched off."""
     rng = np.random.default_rng(7)
     y = (rng.random(400) < 0.3).astype(int)
     a = np.where(y == 1, rng.beta(5, 2, 400), rng.beta(2, 5, 400))      # informative
@@ -134,6 +141,7 @@ def test_uninformative_second_model_is_switched_off():
 
 
 def test_search_is_fast_at_realistic_size():
+    """Checks that search is fast at realistic size."""
     a, c, y = random_scores(n=3000, seed=9)
     start = time.time()
     tune_thresholds(a, c, y)
@@ -141,6 +149,7 @@ def test_search_is_fast_at_realistic_size():
 
 
 def test_tuning_rejects_bad_inputs():
+    """Checks that tuning rejects bad inputs."""
     a, c, y = random_scores(n=50)
     with pytest.raises(ValueError):
         tune_thresholds(a, c, np.zeros(50))                       # one class
@@ -156,6 +165,7 @@ def test_tuning_rejects_bad_inputs():
 
 # ------------------------------------------------------------- the OR rule
 def test_or_rule_is_strict_and_inf_switches_a_model_off():
+    """Checks that or rule is strict and inf switches a model off."""
     ids = list("abcd")
     a = pd.Series([0.5, 0.4, 0.1, 0.1], index=ids)
     c = pd.Series([0.1, 0.4, 0.5, 0.1], index=ids)
@@ -167,6 +177,7 @@ def test_or_rule_is_strict_and_inf_switches_a_model_off():
 
 
 def test_decision_score_agrees_with_predict():
+    """Checks that decision score agrees with predict."""
     a, c, y = random_scores(n=150, seed=3)
     ids = [f"r{i}" for i in range(150)]
     a, c, y = pd.Series(a, ids), pd.Series(c, ids), pd.Series(y, ids)
@@ -175,6 +186,7 @@ def test_decision_score_agrees_with_predict():
 
 
 def test_or_of_two_complementary_models_beats_each_alone():
+    """Checks that or of two complementary models beats each alone."""
     rng = np.random.default_rng(11)
     n = 600
     y = (rng.random(n) < 0.3).astype(int)
@@ -188,6 +200,7 @@ def test_or_of_two_complementary_models_beats_each_alone():
 
 
 def test_fit_and_evaluate_report_consistent_numbers():
+    """Checks that fit and evaluate report consistent numbers."""
     a, c, y = random_scores(n=300, seed=5)
     ids = [f"r{i}" for i in range(300)]
     a, c, y = pd.Series(a, ids), pd.Series(c, ids), pd.Series(y, ids)
@@ -202,6 +215,7 @@ def test_fit_and_evaluate_report_consistent_numbers():
 
 # ---------------------------------------------------------------- alignment
 def test_alignment_uses_recording_ids_not_position():
+    """Checks that alignment uses recording ids not position."""
     ids = ["r1", "r2", "r3", "r4"]
     a = pd.Series([0.9, 0.1, 0.1, 0.1], index=ids)
     c = pd.Series([0.1, 0.1, 0.9, 0.1], index=ids).iloc[::-1]       # same ids, reversed order
@@ -212,6 +226,7 @@ def test_alignment_uses_recording_ids_not_position():
 
 
 def test_alignment_rejects_different_recordings_and_duplicates():
+    """Checks that alignment rejects different recordings and duplicates."""
     a = pd.Series([0.1, 0.2], index=["r1", "r2"])
     with pytest.raises(ValueError):
         align_scores(a, pd.Series([0.1, 0.2], index=["r1", "r3"]))
@@ -220,6 +235,7 @@ def test_alignment_rejects_different_recordings_and_duplicates():
 
 
 def test_fit_accepts_sample_weights_in_the_same_order_as_the_scores():
+    """Checks that fit accepts sample weights in the same order as the scores."""
     a, c, y = random_scores(n=100, seed=6)
     ids = [f"r{i}" for i in range(100)]
     w = np.random.default_rng(6).integers(1, 4, 100)
@@ -239,9 +255,11 @@ def test_thresholds_tuned_on_overfit_scores_generalize_worse_than_out_of_fold_on
     rng = np.random.default_rng(21)
 
     def honest_adaboost(y):
+        """Helper: honest adaboost."""
         return 1 / (1 + np.exp(-(1.6 * (y - 0.4) * 2 + rng.normal(0, 1, len(y)))))
 
     def make_set(n):
+        """Helper: make set."""
         return (rng.random(n) < 0.3).astype(int)
 
     y_train, y_test = make_set(600), make_set(600)

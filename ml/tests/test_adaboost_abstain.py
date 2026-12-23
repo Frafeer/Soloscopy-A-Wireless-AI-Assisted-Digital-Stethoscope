@@ -67,6 +67,7 @@ def test_first_stump_matches_brute_force_search():
 
 
 def test_separable_single_feature_is_learned_perfectly():
+    """Checks that separable single feature is learned perfectly."""
     x = np.concatenate([np.linspace(0, 1, 50), np.linspace(2, 3, 50)])
     y = np.array([0] * 50 + [1] * 50)
     model = AdaBoostAbstain(n_estimators=5).fit(x[:, None], y)
@@ -76,6 +77,7 @@ def test_separable_single_feature_is_learned_perfectly():
 
 
 def test_exponential_loss_never_increases():
+    """Checks that exponential loss never increases."""
     X, y = make_data(missing=0.2)
     model = AdaBoostAbstain(n_estimators=60).fit(X, y)
     assert np.all(np.diff(model.loss_history_) <= 1e-9)
@@ -83,6 +85,7 @@ def test_exponential_loss_never_increases():
 
 
 def test_tol_stops_early_and_default_runs_all_rounds():
+    """Checks that tol stops early and default runs all rounds."""
     X, y = make_data()
     full = AdaBoostAbstain(n_estimators=60).fit(X, y)
     early = AdaBoostAbstain(n_estimators=60, tol=0.05).fit(X, y)
@@ -92,6 +95,7 @@ def test_tol_stops_early_and_default_runs_all_rounds():
 
 # ------------------------------------------------------------------ abstain
 def test_missing_values_make_stumps_abstain():
+    """Checks that missing values make stumps abstain."""
     X, y = make_data(missing=0.1)
     model = AdaBoostAbstain(n_estimators=30).fit(X, y)
     row = np.full((1, X.shape[1]), np.nan)
@@ -111,6 +115,7 @@ def test_missing_values_make_stumps_abstain():
 
 
 def test_unused_features_do_not_change_predictions():
+    """Checks that unused features do not change predictions."""
     X, y = make_data()
     model = AdaBoostAbstain(n_estimators=10).fit(X, y)
     unused = np.setdiff1d(np.arange(X.shape[1]), model.stump_features_)
@@ -121,6 +126,7 @@ def test_unused_features_do_not_change_predictions():
 
 # ---------------------------------------------------------------- the bias
 def test_uninformative_features_predict_the_majority_class():
+    """Checks that uninformative features predict the majority class."""
     rng = np.random.default_rng(3)
     X = rng.normal(size=(600, 5))
     y = (rng.random(600) < 0.1).astype(int)           # 10% positives, unrelated to X
@@ -131,6 +137,7 @@ def test_uninformative_features_predict_the_majority_class():
 
 # ----------------------------------------------------------------- the API
 def test_labels_can_be_any_two_values():
+    """Checks that labels can be any two values."""
     X, y = make_data(n=400)
     a = AdaBoostAbstain(n_estimators=20).fit(X, y)
     b = AdaBoostAbstain(n_estimators=20).fit(X, np.where(y == 1, 7, -3))
@@ -140,6 +147,7 @@ def test_labels_can_be_any_two_values():
 
 
 def test_predict_proba_is_valid_and_consistent_with_predict():
+    """Checks that predict proba is valid and consistent with predict."""
     X, y = make_data(missing=0.1)
     model = AdaBoostAbstain(n_estimators=25).fit(X, y)
     proba = model.predict_proba(X)
@@ -149,6 +157,7 @@ def test_predict_proba_is_valid_and_consistent_with_predict():
 
 
 def test_sample_weight_uniform_equals_none_and_zero_weight_ignores_rows():
+    """Checks that sample weight uniform equals none and zero weight ignores rows."""
     X, y = make_data(n=500)
     base = AdaBoostAbstain(n_estimators=15).fit(X, y)
     same = AdaBoostAbstain(n_estimators=15).fit(X, y, sample_weight=np.full(len(y), 3.0))
@@ -162,6 +171,7 @@ def test_sample_weight_uniform_equals_none_and_zero_weight_ignores_rows():
 
 
 def test_sklearn_compatibility_clone_pipeline_and_cross_validation():
+    """Checks that sklearn compatibility clone pipeline and cross validation."""
     X, y = make_data(n=600, missing=0.2)
     model = AdaBoostAbstain(n_estimators=20, tol=1e-4)
     assert clone(model).get_params() == model.get_params()
@@ -172,6 +182,7 @@ def test_sklearn_compatibility_clone_pipeline_and_cross_validation():
 
 
 def test_export_roundtrip_predicts_identically():
+    """Checks that export roundtrip predicts identically."""
     X, y = make_data(missing=0.1)
     model = AdaBoostAbstain(n_estimators=30).fit(X, y)
     rebuilt = AdaBoostAbstain.from_dict(model.to_dict())
@@ -180,6 +191,7 @@ def test_export_roundtrip_predicts_identically():
 
 
 def test_feature_importances_sum_to_one_and_favor_informative_features():
+    """Checks that feature importances sum to one and favor informative features."""
     rng = np.random.default_rng(5)
     X = rng.normal(size=(800, 10))
     y = (X[:, 4] > 0).astype(int)
@@ -189,6 +201,7 @@ def test_feature_importances_sum_to_one_and_favor_informative_features():
 
 
 def test_bad_inputs_raise_clear_errors():
+    """Checks that bad inputs raise clear errors."""
     X, y = make_data(n=100)
     with pytest.raises(ValueError):
         AdaBoostAbstain().fit(X, np.zeros(len(y)))             # one class
@@ -218,12 +231,14 @@ def _sklearn_boost():
 
 
 def _scores(model, X_tr, y_tr, X_te, y_te, proba):
+    """Helper: scores."""
     model.fit(X_tr, y_tr)
     return (roc_auc_score(y_te, proba(model, X_te)),
             balanced_accuracy_score(y_te, model.predict(X_te)))
 
 
 def test_matches_sklearn_adaboost_when_nothing_is_missing():
+    """Checks that matches sklearn adaboost when nothing is missing."""
     X, y = make_data(n=2000, p=25, missing=0.0, seed=11)
     X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.4, stratify=y, random_state=0)
     ours = _scores(AdaBoostAbstain(n_estimators=100), X_tr, y_tr, X_te, y_te,
@@ -237,6 +252,7 @@ def test_matches_sklearn_adaboost_when_nothing_is_missing():
 
 @pytest.mark.parametrize("missing", [0.2, 0.4])
 def test_not_worse_than_mean_imputation_when_values_are_missing(missing):
+    """Checks that not worse than mean imputation when values are missing."""
     X, y = make_data(n=2000, p=25, missing=missing, seed=21)
     X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.4, stratify=y, random_state=0)
     ours = _scores(AdaBoostAbstain(n_estimators=100), X_tr, y_tr, X_te, y_te,

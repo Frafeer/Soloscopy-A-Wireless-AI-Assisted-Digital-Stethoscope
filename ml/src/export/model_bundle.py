@@ -64,8 +64,28 @@ class Bundle:
 
 
 def _sha256(path: Path) -> str:
-    """Checksum of a file."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    """Checksum of a text file that does not depend on its line endings.
+
+    Windows tools write ``\\r\\n``, git and other systems may convert to ``\\n``;
+    both must give the same checksum, so ``\\r\\n`` is read as ``\\n`` first.
+    """
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def _sha256_crlf(path: Path) -> str:
+    """Checksum of the same file with Windows line endings (bundles written before
+    this fix recorded this value when they were made on Windows)."""
+    text = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    return hashlib.sha256(text).hexdigest()
+
+
+def write_text_lf(path: Path, text: str) -> None:
+    """Writes text with ``\\n`` line endings on every operating system.
+
+    ``Path.write_text`` would write ``\\r\\n`` on Windows, so the same bundle would
+    differ byte for byte between machines.
+    """
+    path.write_bytes(text.encode("utf-8"))
 
 
 def save_bundle(folder: Union[str, Path], model: AdaBoostAbstain, feature_names: Sequence[str],
@@ -105,7 +125,7 @@ def save_bundle(folder: Union[str, Path], model: AdaBoostAbstain, feature_names:
                          "(min_cycles at least 1)")
     folder.mkdir(parents=True, exist_ok=True)
     model_path = folder / "model.json"
-    model_path.write_text(json.dumps(spec, indent=1), encoding="utf-8")
+    write_text_lf(model_path, json.dumps(spec, indent=1))
     meta = {"format": BUNDLE_FORMAT, "organ": "heart", "labels": LABELS,
             "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "feature_names": list(feature_names), "threshold": float(threshold),
@@ -113,7 +133,7 @@ def save_bundle(folder: Union[str, Path], model: AdaBoostAbstain, feature_names:
             "min_duration_s": float(min_duration_s), "preprocessing": dict(preprocessing),
             "segmentation": dict(segmentation), "model_file": "model.json",
             "model_sha256": _sha256(model_path), "info": dict(info or {})}
-    (folder / "bundle.json").write_text(json.dumps(meta, indent=2, default=str), encoding="utf-8")
+    write_text_lf(folder / "bundle.json", json.dumps(meta, indent=2, default=str))
     return folder
 
 
@@ -143,7 +163,7 @@ def load_bundle(folder: Union[str, Path]) -> Bundle:
     model_path = folder / meta["model_file"]
     if not model_path.exists():
         raise FileNotFoundError(f"{model_path} not found")
-    if _sha256(model_path) != meta["model_sha256"]:
+    if meta["model_sha256"] not in (_sha256(model_path), _sha256_crlf(model_path)):
         raise ValueError("model.json does not match its recorded checksum (damaged or replaced)")
     model = AdaBoostAbstain.from_dict(json.loads(model_path.read_text(encoding="utf-8")))
     if model.n_features_in_ != len(meta["feature_names"]):

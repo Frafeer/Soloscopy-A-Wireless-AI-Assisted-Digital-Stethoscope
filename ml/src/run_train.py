@@ -342,9 +342,6 @@ def stage_export_model(args: argparse.Namespace, run_name: str) -> int:
     loaded = load_bundle(bundle_dir)
     print(f"Bundle written to {bundle_dir}  ({len(model.to_dict()['stumps'])} stumps, "
           f"threshold {threshold:.3f}, trained on {per_db})")
-    from export.pickle_export import export_pickle
-    pkl = export_pickle(bundle_dir)
-    print(f"Pickle written to {pkl}")
     if args.golden_wav:
         golden = write_golden(loaded, args.golden_wav)
         print(f"Golden files in {golden}: {check_golden(load_bundle(bundle_dir))}")
