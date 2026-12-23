@@ -81,9 +81,11 @@ class NullLogger:
     enabled = False
 
     def __enter__(self) -> "NullLogger":
+        """Returns itself so that ``with`` works."""
         return self
 
     def __exit__(self, exc_type, exc, traceback) -> bool:
+        """Does nothing and never hides an exception (returns False)."""
         return False
 
     def log_params(self, params: Mapping[str, Any]) -> None:
@@ -124,6 +126,17 @@ class MlflowLogger(NullLogger):
     def __init__(self, experiment: str, run_name: Optional[str] = None,
                  tracking_uri: Optional[str] = None,
                  artifact_root: Optional[str] = None) -> None:
+        """Connects to MLflow and selects (or creates) the experiment.
+
+        Args:
+            experiment: Experiment name.
+            run_name: Name shown for this run.
+            tracking_uri: Where MLflow stores runs (a SQLite URI).
+            artifact_root: Folder URI for uploaded files.
+
+        Raises:
+            ImportError: If MLflow is not installed.
+        """
         try:
             import mlflow
         except ImportError as exc:
@@ -141,10 +154,12 @@ class MlflowLogger(NullLogger):
         self._logged_params: dict[str, str] = {}
 
     def __enter__(self) -> "MlflowLogger":
+        """Starts an MLflow run."""
         self._mlflow.start_run(run_name=self.run_name)
         return self
 
     def __exit__(self, exc_type, exc, traceback) -> bool:
+        """Ends the run, marked FAILED if an exception is passing through."""
         self._mlflow.end_run(status="FAILED" if exc_type is not None else "FINISHED")
         return False
 

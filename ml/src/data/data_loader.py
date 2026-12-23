@@ -1,3 +1,11 @@
+"""Builds ``master_table.csv``: one row per recording of the PhysioNet/CinC 2016 training data.
+
+Run as a script (``python ml/src/data/data_loader.py``). It reads every ``training-*`` folder under
+the data path, joins ``REFERENCE-SQI`` (label and signal-quality flag) with the ``.wav`` files
+(sample rate, number of samples, duration), looks for the hand-corrected annotation of each
+recording, marks database ``b`` as ``holdout`` and the others as ``dev``, and writes the table
+to ``config.OUT_CSV_FILE``. Every later step finds recordings through this table.
+"""
 from pathlib import Path
 import pandas as pd
 import soundfile as sf

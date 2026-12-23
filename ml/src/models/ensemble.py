@@ -272,6 +272,14 @@ class PotesEnsemble:
                  thr_cnn: float = RELEASED_THRESHOLDS[1],
                  aggregation: Union[str, Callable[[np.ndarray], float]] = "mean",
                  cycle_threshold: float = 0.5) -> None:
+        """Stores the two thresholds and the way cycle scores are combined.
+
+        Args:
+            thr_abn: AdaBoost threshold (abnormal if the score is above it).
+            thr_cnn: CNN threshold.
+            aggregation: ``mean``, ``median``, ``max``, ``fraction`` or a function.
+            cycle_threshold: Cycle cut-off used by ``fraction``.
+        """
         self.thr_abn = thr_abn
         self.thr_cnn = thr_cnn
         self.aggregation = aggregation

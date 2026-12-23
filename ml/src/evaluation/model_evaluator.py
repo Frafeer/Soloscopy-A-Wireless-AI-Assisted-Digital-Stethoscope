@@ -216,6 +216,7 @@ def make_sklearn_fit_predict(model_factory: Callable[[], Any], X: ArrayLike,
     labels = np.asarray(y).astype(int)
 
     def fit_predict(train_index: np.ndarray, test_index: np.ndarray) -> np.ndarray:
+        """Fits a fresh model on the training rows and returns the positive-class score of the test rows."""
         model = model_factory()
         model.fit(features[train_index], labels[train_index])
         if use == "predict_proba":

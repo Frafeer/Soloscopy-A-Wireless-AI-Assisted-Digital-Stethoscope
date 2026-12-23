@@ -49,6 +49,7 @@ def make_table(seed: int = 0, names=None) -> pd.DataFrame:
 
 @pytest.fixture()
 def settings():
+    """Fixture: settings."""
     s = copy.deepcopy(cfg.TRAINING)
     s["adaboost"]["n_estimators"] = 15
     s["ensemble"]["grid_step"] = 0.05
@@ -58,6 +59,7 @@ def settings():
 
 @pytest.fixture()
 def data(tmp_path, settings):
+    """Fixture: data."""
     path = tmp_path / "features.csv"
     make_table().to_csv(path, index=False)
     return tp.load_feature_table(path, settings["development_groups"], settings["holdout_group"])
@@ -79,6 +81,7 @@ def fake_cycle_scores(plan, table, fold_names, seed=1, quality=0.3) -> pd.DataFr
 
 
 def write_npz(path, table):
+    """Helper: write npz."""
     ids = np.repeat(table["recording_id"].to_numpy(dtype=str), 2)
     np.savez(path, recording_id=ids, sub_db=np.repeat(table["sub_db"].to_numpy(dtype=str), 2),
              y=np.repeat(table["label"].to_numpy(), 2).astype(np.int8))
@@ -86,12 +89,15 @@ def write_npz(path, table):
 
 # --------------------------------------------------------------------- loading
 class TestLoad:
+    """Tests for load."""
     def test_loads_and_summarises(self, data):
+        """Checks that loads and summarises."""
         assert data.X.shape == (len(data.y), N_FEATURES)
         assert data.summary()["per_database"]["a"]["n"] == 90
         assert data.X.isna().any().any()              # NaN is kept, not imputed
 
     def test_rejects_infinite_values(self, tmp_path, settings):
+        """Checks that rejects infinite values."""
         t = make_table()
         t.loc[0, "f3"] = np.inf
         t.to_csv(tmp_path / "f.csv", index=False)
@@ -99,6 +105,7 @@ class TestLoad:
             tp.load_feature_table(tmp_path / "f.csv", settings["development_groups"], "b")
 
     def test_rejects_duplicate_ids_and_missing_database(self, tmp_path, settings):
+        """Checks that rejects duplicate ids and missing database."""
         t = make_table()
         t.loc[1, "recording_id"] = t.loc[0, "recording_id"]
         t.to_csv(tmp_path / "f.csv", index=False)
@@ -109,6 +116,7 @@ class TestLoad:
             tp.load_feature_table(tmp_path / "g.csv", settings["development_groups"], "b")
 
     def test_exclude_unsure(self, tmp_path, settings):
+        """Checks that exclude unsure."""
         t = make_table()
         t.loc[:9, "sqi_flag"] = 0
         t.to_csv(tmp_path / "f.csv", index=False)
@@ -117,13 +125,16 @@ class TestLoad:
         assert len(d.y) == len(t) - 10
 
     def test_missing_file_message(self, tmp_path, settings):
+        """Checks that missing file message."""
         with pytest.raises(FileNotFoundError, match="build_features_table"):
             tp.load_feature_table(tmp_path / "nope.csv", settings["development_groups"], "b")
 
 
 # ----------------------------------------------------------------- AdaBoost stage
 class TestAdaBoostStage:
+    """Tests for ada boost stage."""
     def test_files_and_no_holdout_in_oof(self, data, settings, tmp_path):
+        """Checks that files and no holdout in oof."""
         out = tp.run_adaboost_stage(data, settings, tmp_path / "run", verbose=False)
         run = tmp_path / "run"
         for name in (tp.ADABOOST_OOF, tp.ADABOOST_FINAL, "adaboost_lodo_per_fold.csv",
@@ -136,6 +147,7 @@ class TestAdaBoostStage:
         assert out["result"].pooled["roc_auc"] > 0.7           # features are informative
 
     def test_final_threshold_from_oof_or_fixed(self, data, settings, tmp_path):
+        """Checks that final threshold from oof or fixed."""
         out = tp.run_adaboost_stage(data, settings, tmp_path / "r1", verbose=False)
         fixed = copy.deepcopy(settings)
         fixed["final_threshold"] = 0.4
@@ -147,6 +159,7 @@ class TestAdaBoostStage:
             tp.choose_final_threshold(out["result"].oof, bad)
 
     def test_inner_lodo_option_runs(self, data, settings, tmp_path):
+        """Checks that inner lodo option runs."""
         s = copy.deepcopy(settings)
         s["adaboost_threshold"] = "inner_lodo"
         s["adaboost"]["n_estimators"] = 5
@@ -154,6 +167,7 @@ class TestAdaBoostStage:
         assert out["result"].per_fold["threshold"].nunique() >= 1
 
     def test_bad_threshold_option(self, data, settings):
+        """Checks that bad threshold option."""
         s = copy.deepcopy(settings)
         s["adaboost_threshold"] = "best"
         with pytest.raises(ValueError):
@@ -174,12 +188,15 @@ class TestAdaBoostStage:
 
 # --------------------------------------------------------------------- CNN plan
 class TestCnnPlan:
+    """Tests for cnn plan."""
     @pytest.fixture()
     def recordings(self):
+        """Fixture: recordings."""
         t = make_table()
         return t.rename(columns={"label": "y"})[["recording_id", "sub_db", "y"]]
 
     def test_folds_are_disjoint_and_hold_out_correctly(self, recordings, settings):
+        """Checks that folds are disjoint and hold out correctly."""
         plan = tp.make_cnn_fold_plan(recordings, settings)
         assert [f["name"] for f in plan["folds"]] == [f"lodo_{g}" for g in "acdef"]
         db = recordings.set_index("recording_id")["sub_db"]
@@ -192,6 +209,7 @@ class TestCnnPlan:
             assert len(tr | va) == int(recordings["sub_db"].isin(fold["train_groups"]).sum())
 
     def test_validation_has_both_classes_and_is_reproducible(self, recordings, settings):
+        """Checks that validation has both classes and is reproducible."""
         p1 = tp.make_cnn_fold_plan(recordings, settings)
         p2 = tp.make_cnn_fold_plan(recordings, settings)
         assert p1 == p2
@@ -200,6 +218,7 @@ class TestCnnPlan:
             assert y[fold["val_ids"]].nunique() == 2
 
     def test_final_fold_only_on_request(self, recordings, settings):
+        """Checks that final fold only on request."""
         assert "final" not in [f["name"] for f in tp.make_cnn_fold_plan(recordings, settings)["folds"]]
         plan = tp.make_cnn_fold_plan(recordings, settings, include_final=True)
         final = plan["folds"][-1]
@@ -208,6 +227,7 @@ class TestCnnPlan:
         assert "b" not in set(db[final["train_ids"] + final["val_ids"]])
 
     def test_npz_listing_and_json_roundtrip(self, recordings, settings, tmp_path):
+        """Checks that npz listing and json roundtrip."""
         t = make_table()
         write_npz(tmp_path / "c.npz", t)
         rec = tp.cnn_recordings_from_npz(tmp_path / "c.npz")
@@ -217,18 +237,22 @@ class TestCnnPlan:
         assert tp.read_json(tmp_path / "plan.json")["train_kwargs"]["patience"] == 15
 
     def test_missing_database_raises(self, recordings, settings):
+        """Checks that missing database raises."""
         with pytest.raises(ValueError, match="no CNN recordings"):
             tp.make_cnn_fold_plan(recordings[recordings["sub_db"] != "d"], settings)
 
 
 # ------------------------------------------------------------------- CNN scores
 class TestCnnScores:
+    """Tests for cnn scores."""
     @pytest.fixture()
     def plan(self, settings):
+        """Fixture: plan."""
         t = make_table()
         return tp.make_cnn_fold_plan(t.rename(columns={"label": "y"}), settings)
 
     def test_aggregation_to_recording_level(self, plan, settings, tmp_path):
+        """Checks that aggregation to recording level."""
         raw = fake_cycle_scores(plan, make_table(), [f["name"] for f in plan["folds"]])
         raw.to_csv(tmp_path / "s.csv", index=False)
         out = tp.load_cnn_scores(tmp_path / "s.csv", plan, settings)
@@ -242,6 +266,7 @@ class TestCnnScores:
         assert (out_max["cnn_score"].to_numpy() >= out["cnn_score"].to_numpy() - 1e-12).all()
 
     def test_detects_missing_extra_and_bad_values(self, plan, settings, tmp_path):
+        """Checks that detects missing extra and bad values."""
         raw = fake_cycle_scores(plan, make_table(), ["lodo_a", "lodo_c"])
         drop = raw[raw["recording_id"] != raw["recording_id"].iloc[0]]
         drop.to_csv(tmp_path / "m.csv", index=False)
@@ -263,7 +288,9 @@ class TestCnnScores:
 
 # ---------------------------------------------------------------------- ensemble
 class TestEnsemble:
+    """Tests for ensemble."""
     def _prepare(self, data, settings, tmp_path, drop_some=False):
+        """Helper: prepare."""
         run = tmp_path / "run"
         out = tp.run_adaboost_stage(data, settings, run, verbose=False)
         table = make_table()
@@ -276,6 +303,7 @@ class TestEnsemble:
         return run, out, scores
 
     def test_stage_outputs_and_or_rule(self, data, settings, tmp_path):
+        """Checks that stage outputs and or rule."""
         run, out, scores = self._prepare(data, settings, tmp_path)
         res = tp.run_ensemble_stage(out["result"].oof, scores, settings, run)
         assert (run / tp.ENSEMBLE_FINAL).exists() and (run / "ensemble_lodo_report.txt").exists()
@@ -302,12 +330,14 @@ class TestEnsemble:
         np.testing.assert_array_equal(pick(base), pick(alt))
 
     def test_missing_cnn_scores_are_zero_and_counted(self, data, settings, tmp_path):
+        """Checks that missing cnn scores are zero and counted."""
         run, out, scores = self._prepare(data, settings, tmp_path, drop_some=True)
         res = tp.run_ensemble_lodo(out["result"].oof, scores, settings)
         assert res.n_missing_cnn == 5
         assert (res.oof.loc[res.oof["cnn_missing"], "cnn"] == 0).all()
 
     def test_database_mismatch_raises(self, data, settings, tmp_path):
+        """Checks that database mismatch raises."""
         run, out, scores = self._prepare(data, settings, tmp_path)
         scores = scores.copy()
         scores.loc[scores.index[0], "held_out"] = "zzz"
@@ -317,7 +347,9 @@ class TestEnsemble:
 
 # ----------------------------------------------------------------------- holdout
 class TestHoldout:
+    """Tests for holdout."""
     def _full_run(self, data, settings, tmp_path):
+        """Helper: full run."""
         run = tmp_path / "run"
         out = tp.run_adaboost_stage(data, settings, run, verbose=False)
         table = make_table()
@@ -331,6 +363,7 @@ class TestHoldout:
         return run, final
 
     def test_adaboost_holdout_uses_frozen_threshold_and_locks(self, data, settings, tmp_path):
+        """Checks that adaboost holdout uses frozen threshold and locks."""
         run = tmp_path / "run"
         out = tp.run_adaboost_stage(data, settings, run, verbose=False)
         lock = tmp_path / "lock.json"
@@ -343,6 +376,7 @@ class TestHoldout:
             tp.run_holdout_stage(data, settings, run, lock, "adaboost")
 
     def test_ensemble_holdout_reports_all_models(self, data, settings, tmp_path):
+        """Checks that ensemble holdout reports all models."""
         run, final = self._full_run(data, settings, tmp_path)
         res = tp.run_holdout_stage(data, settings, run, tmp_path / "lock.json", "ensemble", final)
         assert list(res["extra"]["model"]) == ["ensemble (OR rule)", "adaboost alone", "cnn alone"]
@@ -353,6 +387,7 @@ class TestHoldout:
         assert res["result"].metrics["se"] >= 0
 
     def test_holdout_needs_earlier_stages(self, data, settings, tmp_path):
+        """Checks that holdout needs earlier stages."""
         with pytest.raises(FileNotFoundError):
             tp.run_holdout_stage(data, settings, tmp_path / "empty", tmp_path / "l.json",
                                  "adaboost")
@@ -382,12 +417,15 @@ class TestHoldout:
 
 # ------------------------------------------------------------------------ MLflow
 class TestLogger:
+    """Tests for logger."""
     def test_helpers(self):
+        """Checks that helpers."""
         assert flatten_params({"a": {"b": 1}, "c": [1, 2]}) == {"a.b": "1", "c": "[1, 2]"}
         assert clean_metrics({"x": 1, "y": float("nan"), "z": "t", "w": np.float32(2)}) \
             == {"x": 1.0, "w": 2.0}
 
     def test_off_means_null_logger(self):
+        """Checks that off means null logger."""
         with make_logger({"enabled": False}, "r") as logger:
             logger.log_params({"a": 1})
             logger.log_metrics({"m": 1})
@@ -395,6 +433,7 @@ class TestLogger:
         assert not isinstance(make_logger({"enabled": False}), MlflowLogger)
 
     def test_mlflow_roundtrip(self, tmp_path, data, settings):
+        """Checks that mlflow roundtrip."""
         mlflow = pytest.importorskip("mlflow")
         uri = "sqlite:///" + (tmp_path / "m.db").as_posix()
         settings_ml = {"enabled": True, "experiment": "t", "tracking_uri": uri,
@@ -408,10 +447,12 @@ class TestLogger:
         assert runs["status"].iloc[0] == "FINISHED"
 
     def test_missing_mlflow_gives_clear_error(self, monkeypatch):
+        """Checks that missing mlflow gives clear error."""
         import builtins
         real = builtins.__import__
 
         def fake(name, *a, **k):
+            """Helper: fake."""
             if name == "mlflow":
                 raise ImportError("no")
             return real(name, *a, **k)
@@ -422,8 +463,10 @@ class TestLogger:
 
 # ------------------------------------------------------------------- run_train CLI
 class TestRunTrain:
+    """Tests for run train."""
     @pytest.fixture()
     def workspace(self, tmp_path, monkeypatch):
+        """Fixture: workspace."""
         from data.features import FEATURE_NAMES
         out = tmp_path / "outputs"
         monkeypatch.setattr(cfg, "OUTPUT_DIR", out)
@@ -439,6 +482,7 @@ class TestRunTrain:
         return out, t
 
     def test_full_workflow(self, workspace, capsys):
+        """Checks that full workflow."""
         out, table = workspace
         assert run_train.main(["--stage", "adaboost", "--run-name", "T", "--quiet"]) == 0
         run = out / "runs" / "T"
@@ -464,6 +508,7 @@ class TestRunTrain:
         assert "already evaluated" in capsys.readouterr().out
 
     def test_bad_usage(self, workspace):
+        """Checks that bad usage."""
         assert run_train.main(["--stage", "ensemble"]) == 2                      # no run name
         assert run_train.main(["--stage", "ensemble", "--run-name", "nope"]) == 2
         run_train.main(["--stage", "adaboost", "--run-name", "T", "--quiet"])
@@ -472,8 +517,10 @@ class TestRunTrain:
 
 # --------------------------------------------------------------- Colab hooks
 class TestColabHooks:
+    """Tests for colab hooks."""
     @pytest.fixture()
     def world(self, settings):
+        """Fixture: world."""
         from pipeline import cnn_colab_hooks as hooks
         t = make_table()
         plan = tp.make_cnn_fold_plan(t.rename(columns={"label": "y"}), settings,
@@ -487,15 +534,21 @@ class TestColabHooks:
         calls = {}
 
         def train_fn(xt, yt, xv, yv, **kw):
+            """Helper: train fn."""
             calls.update(n_train=len(xt), n_val=len(xv), kw=kw, ytrain=yt)
-            class H: history = {"loss": [1, .5, .4], "val_loss": [1, .6, .7]}
+            class H:
+                """A fake Keras history object."""
+
+                history = {"loss": [1, .5, .4], "val_loss": [1, .6, .7]}
             return (float(xt[yt == 1][:, 0, 0].mean() + xt[yt == 0][:, 0, 0].mean()) / 2), H()
 
         def predict_fn(model, xs):
+            """Helper: predict fn."""
             return 1 / (1 + np.exp(-(xs[:, 0, 0] - model)))
         return hooks, plan, x, y, rid, train_fn, predict_fn, calls
 
     def test_fold_scores_only_test_recordings_and_trains_without_them(self, world):
+        """Checks that fold scores only test recordings and trains without them."""
         hooks, plan, x, y, rid, train_fn, predict_fn, calls = world
         fold = plan["folds"][0]
         scores, info = hooks.run_cnn_fold(fold, x, y, rid, train_fn, predict_fn,
@@ -509,6 +562,7 @@ class TestColabHooks:
         assert info["test_recording_auc"] > 0.8
 
     def test_class_recording_weighting_passes_ids(self, world):
+        """Checks that class recording weighting passes ids."""
         hooks, plan, x, y, rid, train_fn, predict_fn, calls = world
         kw = dict(plan["train_kwargs"], weighting="class_recording")
         hooks.run_cnn_fold(plan["folds"][1], x, y, rid, train_fn, predict_fn, kw,
@@ -517,6 +571,7 @@ class TestColabHooks:
         assert calls["kw"]["checkpoint_path"] == "c.keras"
 
     def test_unknown_recording_raises(self, world):
+        """Checks that unknown recording raises."""
         hooks, plan, x, y, rid, train_fn, predict_fn, calls = world
         fold = dict(plan["folds"][0], test_ids=plan["folds"][0]["test_ids"] + ["zzz9"])
         with pytest.raises(ValueError, match="no cycles"):
@@ -526,6 +581,7 @@ class TestColabHooks:
             hooks.run_cnn_fold(overlap, x, y, rid, train_fn, predict_fn, plan["train_kwargs"])
 
     def test_colab_output_is_read_back_by_the_pipeline(self, world, settings, tmp_path):
+        """Checks that colab output is read back by the pipeline."""
         hooks, plan, x, y, rid, train_fn, predict_fn, calls = world
         parts = [hooks.run_cnn_fold(f, x, y, rid, train_fn, predict_fn, plan["train_kwargs"])[0]
                  for f in plan["folds"]]
@@ -541,11 +597,14 @@ class TestColabHooks:
 
 # ------------------------------------------- weighting, within-database, diagnose
 class TestWeightingAndDiagnose:
+    """Tests for weighting and diagnose."""
     def _spy(self, monkeypatch):
+        """Helper: spy."""
         seen = {}
         real = tp.AdaBoostAbstain.fit
 
         def fit(self, X, y, sample_weight=None):
+            """Helper: fit."""
             seen.setdefault("calls", []).append((len(X), None if sample_weight is None
                                                  else np.asarray(sample_weight)))
             return real(self, X, y, sample_weight=sample_weight)
@@ -553,11 +612,14 @@ class TestWeightingAndDiagnose:
         return seen
 
     def test_default_has_no_weights(self, data, settings, monkeypatch):
+        """Checks that default has no weights."""
         seen = self._spy(monkeypatch)
-        tp._fit_adaboost(data, settings, np.flatnonzero(data.groups != "b"))
+        tp._fit_adaboost(data, {**settings, "adaboost_weighting": "none"},
+                         np.flatnonzero(data.groups != "b"))
         assert seen["calls"][0][1] is None
 
     def test_equal_database_weights_sum_equally(self, data, settings, monkeypatch):
+        """Checks that equal database weights sum equally."""
         seen = self._spy(monkeypatch)
         s = {**settings, "adaboost_weighting": "equal_database"}
         idx = np.flatnonzero(data.groups != "b")
@@ -567,6 +629,7 @@ class TestWeightingAndDiagnose:
         assert np.allclose(sums, sums.iloc[0])
 
     def test_excluded_group_never_trained_on(self, data, settings, monkeypatch):
+        """Checks that excluded group never trained on."""
         seen = self._spy(monkeypatch)
         s = {**settings, "train_exclude_groups": ("e",)}
         idx = np.flatnonzero(data.groups != "b")
@@ -574,10 +637,12 @@ class TestWeightingAndDiagnose:
         assert seen["calls"][0][0] == len(idx) - int((data.groups == "e").sum())
 
     def test_bad_weighting_option(self, data, settings):
+        """Checks that bad weighting option."""
         with pytest.raises(ValueError, match="equal_database"):
             tp._fit_adaboost(data, {**settings, "adaboost_weighting": "x"}, np.arange(50))
 
     def test_within_database_scores_every_dev_recording_once(self, data, settings):
+        """Checks that within database scores every dev recording once."""
         oof = tp.run_within_database_cv(data, settings)
         dev = data.ids[data.groups != "b"]
         assert sorted(oof["recording_id"]) == sorted(dev)
@@ -590,6 +655,7 @@ class TestWeightingAndDiagnose:
 
     def test_within_database_fold_model_never_sees_its_test_rows(self, data, settings,
                                                                  monkeypatch):
+        """Checks that within database fold model never sees its test rows."""
         sizes = []
         real = tp._fit_adaboost
         monkeypatch.setattr(tp, "_fit_adaboost",
@@ -599,6 +665,7 @@ class TestWeightingAndDiagnose:
         assert len(sizes) == 5 and all(abs(n - 0.8 * n_dev) < 0.03 * n_dev for n in sizes)
 
     def test_diagnose_stage_writes_tables(self, data, settings, tmp_path):
+        """Checks that diagnose stage writes tables."""
         out = tp.run_diagnose_stage(data, settings, tmp_path / "run")
         assert len(out["macc"]) == 5 and list(out["macc"].columns)[:5] == list("acdef")
         assert "mean" in out["auc"].columns
@@ -608,6 +675,7 @@ class TestWeightingAndDiagnose:
         assert out["auc"].iloc[3]["mean"] > 0.5
 
     def test_diagnose_ignores_holdout_labels(self, tmp_path, settings):
+        """Checks that diagnose ignores holdout labels."""
         res = []
         for i, flip in enumerate((False, True)):
             t = make_table()
@@ -621,6 +689,7 @@ class TestWeightingAndDiagnose:
         pd.testing.assert_frame_equal(res[0], res[1])
 
     def test_cli_diagnose(self, tmp_path, monkeypatch):
+        """Checks that cli diagnose."""
         from data.features import FEATURE_NAMES
         out = tmp_path / "outputs"
         out.mkdir(parents=True)

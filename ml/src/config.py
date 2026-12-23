@@ -98,7 +98,7 @@ def output_path(*parts):
 
 
 # =====================================================================
-# PASTE THIS BLOCK AT THE END OF  ml/src/config.py  (after output_path)
+# Settings for training, tracking, segmentation and deployment
 # =====================================================================
 
 # ----------------------------------------------------------------- training
@@ -132,10 +132,14 @@ TRAINING = {
     "final_threshold": "oof",
     "balance_groups": True,     # every database gets equal weight when tuning thresholds
 
-    # --- NEW (Prompt 11): options against the "database shortcut" ----------
-    # "none": every recording weighs the same in training (what you ran so far)
-    # "equal_database": every database gets the same total weight in training
-    "adaboost_weighting": "equal_database",
+    # --- options against the "database shortcut" ---------------------------
+    # "none": every recording weighs the same in training.
+    # "equal_database": every database gets the same total weight in training.
+    # KEEP "none": the model in ml/artifacts/heart_adaboost and the one-time test on
+    # database b (2026-12-04, run AUTO) were trained with "none". Changing this and
+    # re-exporting would deploy a model that was never tested on b (b cannot be used
+    # again). In development "equal_database" was not better (diagnose report).
+    "adaboost_weighting": "none",
     "train_exclude_groups": (),      # databases left out of AdaBoost training, e.g. ("e",)
     "within_db": {"n_folds": 5, "seed": 0},   # random split inside databases (Potes-style, leaky)
     "diagnose_exclude_group": "e",   # database dropped in variant 3 of the diagnose stage
@@ -185,8 +189,7 @@ MLFLOW = {
 
 # ------------------------------------------------------------- segmentation
 # Automatic segmentation (data/segmentation_auto.py) and its evaluation
-# (run_segmentation_eval.py). PASTE THIS BLOCK AT THE VERY END of config.py,
-# as a separate block, NOT inside TRAINING.
+# (run_segmentation_eval.py).
 SEGMENTATION = {
     "springer_dir": "data/annotations/springer_alg",
     "springer_pattern": "{springer_dir}/training-{db}-Aut/{id}_StateAns0.mat",
@@ -200,7 +203,6 @@ SEGMENTATION = {
 
 # ------------------------------------------------------------------- deploy
 # The deployable model and its quality rules (export/model_bundle.py, predict.py).
-# PASTE THIS BLOCK AT THE VERY END of config.py, as its own block.
 DEPLOY = {
     "bundle_name": "heart_adaboost",   # folder inside ml/artifacts/
     "min_duration_s": 5.0,             # shorter recordings are called "unsure" (Challenge minimum is ~5 s)

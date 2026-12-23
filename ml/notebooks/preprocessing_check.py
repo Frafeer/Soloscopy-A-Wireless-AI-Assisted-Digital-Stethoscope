@@ -40,6 +40,7 @@ def safe_write(path, audio, sr):
 
 
 def for_listening(signal, sr, seconds):
+    """Cuts the first ``seconds`` of a signal and scales it to a comfortable listening level."""
     signal = signal[: int(seconds * sr)]
     return 0.9 * signal / (np.max(np.abs(signal)) + 1e-12)
 
@@ -64,6 +65,7 @@ def sound_contrast(signal, cycles, shift=0):
 
 
 def pick_rows(table, args):
+    """Chooses which master-table rows to check from the command-line options (ids, groups, count)."""
     if "has_annotation" in table:
         table = table[table["has_annotation"] == 1]
     if args.ids:
@@ -78,6 +80,7 @@ def pick_rows(table, args):
 
 # ------------------------------------------------------------ one recording
 def check_one(row, args):
+    """Preprocesses and segments one recording, saves its plot and listening copies, and returns one line of numbers."""
     rid = row["recording_id"]
     x, sr = sf.read(cfg.resolve_path(row["wav_path"]))     # read-only
     if x.ndim > 1:
@@ -166,6 +169,7 @@ def check_one(row, args):
 
 
 def main():
+    """Parses the command line, checks the chosen recordings and prints the summary table."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--ids", nargs="*", help="recording ids to check")
     ap.add_argument("--groups", nargs="*", help="only these values of --group-col")

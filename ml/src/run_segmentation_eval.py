@@ -176,10 +176,12 @@ def classification_degradation(features: Mapping[str, pd.DataFrame], y: np.ndarr
                 scores[name][rows] = models[train_name].predict_proba(X[test_name][rows])[:, 1]
 
     def auc(score: np.ndarray, mask: np.ndarray) -> float:
+        """ROC-AUC over the rows selected by ``mask`` (NaN if only one class is present)."""
         return float(roc_auc_score(y[mask], score[mask])) if len(np.unique(y[mask])) == 2 \
             else float("nan")
 
     def mean_db(score: np.ndarray, mask: np.ndarray) -> float:
+        """Mean per-database AUC over the databases with at least 5 recordings of each class."""
         vals = []
         for g in np.unique(groups):
             m = mask & (groups == g)

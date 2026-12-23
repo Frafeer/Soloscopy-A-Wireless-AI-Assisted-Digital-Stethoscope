@@ -192,6 +192,16 @@ class CycleBatches(keras.utils.Sequence):
     def __init__(self, x: np.ndarray, y: ArrayLike,
                  sample_weight: Optional[np.ndarray] = None, batch_size: int = 1024,
                  shuffle: bool = False, seed: int = 0) -> None:
+        """Stores the data and prepares the (optionally shuffled) row order.
+
+        Args:
+            x: ``(n, bands, length)`` cycles.
+            y: ``(n,)`` labels.
+            sample_weight: Optional per-cycle weights.
+            batch_size: Cycles per batch.
+            shuffle: Reshuffle after every epoch.
+            seed: Seed of the shuffling.
+        """
         super().__init__()
         self.x = x
         self.y = np.asarray(y, dtype=np.float32)
@@ -204,9 +214,11 @@ class CycleBatches(keras.utils.Sequence):
             self._rng.shuffle(self._order)
 
     def __len__(self) -> int:
+        """Number of batches in one epoch."""
         return int(np.ceil(len(self.x) / self.batch_size))
 
     def __getitem__(self, index: int):
+        """Returns batch ``index``: ``(x, y)`` or ``(x, y, sample_weight)`` as float32 arrays."""
         rows = np.sort(self._order[index * self.batch_size:(index + 1) * self.batch_size])
         xb = np.asarray(self.x[rows], dtype=np.float32)
         if self.sample_weight is None:
@@ -214,6 +226,7 @@ class CycleBatches(keras.utils.Sequence):
         return xb, self.y[rows], self.sample_weight[rows]
 
     def on_epoch_end(self) -> None:
+        """Reshuffles the row order after each epoch when shuffling is on."""
         if self.shuffle:
             self._rng.shuffle(self._order)
 

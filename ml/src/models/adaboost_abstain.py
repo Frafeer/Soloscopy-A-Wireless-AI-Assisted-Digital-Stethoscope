@@ -123,6 +123,14 @@ class AdaBoostAbstain(ClassifierMixin, BaseEstimator):
 
     def __init__(self, n_estimators: int = 100, tol: Optional[float] = None,
                  eps: float = 1e-10, probability_scale: float = 1.0) -> None:
+        """Stores the settings (scikit-learn style: nothing is computed until ``fit``).
+
+        Args:
+            n_estimators: Number of boosting rounds (stumps).
+            tol: Stop early when the weighted error is below this; ``None`` runs all rounds.
+            eps: Small number that keeps the logarithms finite.
+            probability_scale: Multiplies the decision function before the sigmoid.
+        """
         self.n_estimators = n_estimators
         self.tol = tol
         self.eps = eps
@@ -140,11 +148,13 @@ class AdaBoostAbstain(ClassifierMixin, BaseEstimator):
         return X
 
     def __sklearn_tags__(self):  # scikit-learn >= 1.6
+        """Tells scikit-learn >= 1.6 that this estimator accepts NaN in the input."""
         tags = super().__sklearn_tags__()
         tags.input_tags.allow_nan = True
         return tags
 
     def _more_tags(self) -> dict[str, Any]:  # scikit-learn < 1.6
+        """Tells scikit-learn < 1.6 that this estimator accepts NaN in the input."""
         return {"allow_nan": True}
 
     # ---------------------------------------------------------------- fit

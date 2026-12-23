@@ -1,0 +1,7 @@
+# Keep model files byte-for-byte identical on every computer (Windows, Mac, Linux).
+# Without this, git may change line endings of model.json and break checksums.
+ml/artifacts/** -text
+*.tflite binary
+*.keras binary
+*.npz binary
+*.wav binary

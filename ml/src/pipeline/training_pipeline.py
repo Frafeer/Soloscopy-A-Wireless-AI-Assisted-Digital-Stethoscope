@@ -344,6 +344,7 @@ def run_adaboost_lodo(data: FeatureData, settings: Mapping[str, Any],
     y = data.y
 
     def fit_predict(train_index: np.ndarray, test_index: np.ndarray) -> np.ndarray:
+        """Trains AdaBoost (with the weighting options) on the training rows and returns the abnormal probability of the test rows."""
         model = _fit_adaboost(data, settings, train_index)
         return model.predict_proba(X[test_index])[:, 1]
 
@@ -541,6 +542,7 @@ def make_cnn_fold_plan(recordings: pd.DataFrame, settings: Mapping[str, Any],
         raise ValueError(f"no CNN recordings for database(s) {lost}")
 
     def build(name: str, held_out: str, train_groups: Sequence[str]) -> dict[str, Any]:
+        """Builds one CNN fold: a stratified random train/validation split of the training recordings, and the test recordings of the held-out database."""
         pool = recordings[recordings["sub_db"].isin(train_groups)].reset_index(drop=True)
         train_ids, val_ids = _split_train_val(pool, float(cnn["val_fraction"]),
                                               int(cnn["split_seed"]))
@@ -919,6 +921,7 @@ def run_diagnose_stage(data: FeatureData, settings: Mapping[str, Any],
     leave_out = settings.get("diagnose_exclude_group", "e")
 
     def variant(**over: Any) -> dict[str, Any]:
+        """Returns a copy of the settings with some values replaced (one diagnosis variant)."""
         out = copy.deepcopy(dict(settings))
         out.update(over)
         out["adaboost_threshold"] = thr
@@ -1052,6 +1055,7 @@ def run_holdout_stage(data: FeatureData, settings: Mapping[str, Any], run_dir: U
     captured: dict[str, Any] = {}
 
     def fit_predict(train_index: np.ndarray, test_index: np.ndarray) -> np.ndarray:
+        """Trains the final AdaBoost on the development rows, keeps it, and returns the score that decides (AdaBoost probability, or the ensemble margin)."""
         fitted = _fit_final_adaboost(data, settings, train_index)
         abn = fitted.predict_proba(data.X.to_numpy(dtype=float)[test_index])[:, 1]
         captured["model"], captured["abn"] = fitted, abn

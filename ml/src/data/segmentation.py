@@ -49,6 +49,7 @@ class Cycle:
 
     @property
     def length(self):
+        """Cycle length in samples, from the S1 start to the end of the cycle."""
         return self.end - self.s1_start
 
     @property
@@ -174,6 +175,7 @@ def segments_to_cycles(segments, sr, n_samples=None, drop_truncated=True, tol_s=
                      key=lambda s: s.start)
 
     def touches(a, b):
+        """True if segment ``b`` starts where segment ``a`` ends, within the tolerance."""
         return abs(a.end - b.start) <= tol_s
 
     cycles, i = [], 0
@@ -201,10 +203,29 @@ def segments_to_cycles(segments, sr, n_samples=None, drop_truncated=True, tol_s=
 # ----------------------------------------------------- by recording ID
 @lru_cache(maxsize=1)
 def _master_table(path_text):
+    """Reads the master table once (cached) and indexes it by ``recording_id``.
+
+    Args:
+        path_text: Path of ``master_table.csv`` as text (so it can be cached).
+
+    Returns:
+        The table.
+    """
     return pd.read_csv(path_text).set_index("recording_id")
 
 
 def _row(recording_id):
+    """Master-table row of one recording.
+
+    Args:
+        recording_id: For example ``"a0001"``.
+
+    Returns:
+        The row (paths, sample rate, length ...).
+
+    Raises:
+        KeyError: If the recording is not in the master table.
+    """
     table = _master_table(str(cfg.OUT_CSV_FILE))
     if recording_id not in table.index:
         raise KeyError(f"{recording_id!r} is not in {cfg.OUT_CSV_FILE}")
